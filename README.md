@@ -3,7 +3,8 @@
 Talk to Claude in handwriting on a reMarkable 2. Write in the box on the
 tablet and tap Send. The answer of Claude comes back on the screen of the
 tablet, with drawings and pictures. You can write on the answer, too: mark a part
-of it and ask about it.
+of it and ask about it. In the full-screen view, there is no box, and you write
+on the full page.
 
 The app runs on your computer. It is a [SolidRT](https://solidrt.com) app. It
 uses [remlink](https://github.com/antoinevanwel/remlink) to connect to the
@@ -35,7 +36,7 @@ connection. The old one stays on the tablet. If the tablet does not know the app
 for example after a reset, click "Set up tablet".
 
 While the app is connected, it replaces the UI of the tablet. Tap the exit icon
-at the top right to get the UI of the tablet back.
+at the top left to get the UI of the tablet back.
 
 ## Use WiFi
 

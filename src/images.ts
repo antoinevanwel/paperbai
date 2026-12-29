@@ -90,7 +90,7 @@ async function loadOne(url: string, pictures: Pictures): Promise<Loaded> {
   if (type.includes("svg") || looksLikeSvg(bytes)) return { kind: "svg", src: new TextDecoder().decode(bytes) }
   try {
     // Shrunk to at most the size it can be drawn at on the page, in tablet pixels.
-    let pic = await pictures.preparePicture(bytes, Math.round(RESPONSE.w), Math.round(FIGURE_MAX_H))
+    let pic = await pictures.preparePicture(bytes, Math.round(RESPONSE.standard.w), Math.round(FIGURE_MAX_H))
     // Freed by freeImages when the reply is replaced, not by an owner: this runs after an await.
     let texture = createTexture(pic.data, pic.width, pic.height, { autoFree: false, filter: "linear", mipmap: true })
     return { kind: "bitmap", texture, width: pic.width, height: pic.height }

@@ -7,7 +7,7 @@
 
 import { grow, inRect, union, type Rect } from "remlink/rect"
 import { inkBox, type Chunk } from "remlink/strokes"
-import { BOX, MARKS } from "./layout.ts"
+import { BOX } from "./layout.ts"
 
 /** A line on the reply, and the first row of the page it was made on. */
 export type Mark = Chunk & { row: number }
@@ -15,10 +15,10 @@ export type Mark = Chunk & { row: number }
 /** A part of a line segment: 0 is its start, 1 its end. */
 type Span = [from: number, to: number]
 
-/** What of `chunk` is on the reply, when `top` pixels are scrolled past. */
-export function marksOf(chunk: Chunk, row: number, top: number): Mark[] {
+/** What of `chunk` is in the part `on` of the screen, as ink on the reply when `top` pixels are scrolled past. */
+export function marksOf(chunk: Chunk, on: Rect, row: number, top: number): Mark[] {
   // The eraser also works from just outside, with its edge.
-  let area = chunk.eraser ? grow(MARKS, chunk.width / 2) : MARKS
+  let area = chunk.eraser ? grow(on, chunk.width / 2) : on
   return cut(chunk.points, (x0, y0, x1, y1) => {
     let span = meet(between(x0, x1, area.x, area.x + area.w), between(y0, y1, area.y, area.y + area.h))
     return span ? [span] : []
@@ -40,6 +40,13 @@ export function markArea(mark: Mark): Rect {
   let area: Rect | null = null
   for (let i = 0; i < mark.points.length; i += 2) area = union(area, inkBox(mark.points[i], mark.points[i + 1]))
   return area!
+}
+
+/** The end of the lowest ink, in the reply's pixels, or 0 without ink. */
+export function inkEnd(marks: Mark[]): number {
+  let end = 0
+  for (let { points, width } of marks) for (let i = 1; i < points.length; i += 2) end = Math.max(end, points[i] + width / 2)
+  return end
 }
 
 /** Whether there is ink of this chunk in the input box. */

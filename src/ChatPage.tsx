@@ -1,90 +1,89 @@
-// The chat screen as the tablet shows it: Claude's reply on top with the marks
-// that the pen made on it, and the
-// rounded input box below it with the icon buttons. The reply is prose,
+// The chat screen as the tablet shows it: the bar with the icon buttons at the
+// top, Claude's reply with the marks that the pen made on it, and the rounded
+// input box below it, which the full view does not have. The reply is prose,
 // drawings (inline SVG from Claude) and pictures, measured in reply-layout.ts.
 // A LAYOUT component (the reply is laid-out <text> that wraps), in the tablet's
 // portrait pixels: place it in the mirror's Capture, or under a laid-out view
 // with designSize={[PAGE_W, PAGE_H]}, which scales it into any box.
 
 import { createMemo, For, Show } from "solid-js"
-import { grow, type Rect } from "remlink/rect"
+import type { Rect } from "remlink/rect"
 import { Strokes } from "remlink/solidrt"
 import type { Chunk, Hover } from "remlink/strokes"
 import { PAGE_H, PAGE_W } from "./page"
 import type { ContextUsage } from "./claude.ts"
-import { BOX, BUTTONS, GAUGE, MARKS, pageEnd, RESPONSE, rowsHeight } from "./layout.ts"
+import { BAR_H, BAR_LINE, BOX, BUTTONS, GAUGE, MARKS, RESPONSE, rowsHeight, shownHeight, type PageView } from "./layout.ts"
 import type { Mark } from "./marks.ts"
-import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, type Block, type Reply } from "./reply-layout.ts"
+import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, writable, type Block, type Reply } from "./reply-layout.ts"
 
 const INK = "#000000"
 const DIMMED = "#b4b4b4"
 
 export type ChatPageProps = {
+  view: PageView
   reply: Reply
   /** The ink on the reply. */
   marks: Mark[]
-  /** All ink: the page shows what is in the box. */
+  /** The ink that was made with the box: the page shows what is in the box. */
   chunks: Chunk[]
   /** The stroke being drawn and the pen's position: for a window only, the tablet shows its own. */
   live?: Chunk | null
   hover?: Hover | null
   canUndo: boolean
   canRedo: boolean
+  canScrollUp: boolean
+  canScrollDown: boolean
   context: ContextUsage | null
   /** The reply's first shown row (paged by the scroll buttons). */
   scroll: number
 }
 
 export function ChatPage(props: ChatPageProps) {
-  let layout = createMemo(() => replyLayout(props.reply))
-  /** The first row shown, clamped in case the reply changed under the scroll. */
-  let first = () => Math.min(props.scroll, Math.max(0, layout().rows.length - 1))
-  let end = () => pageEnd(layout().rows, first(), RESPONSE.h)
-  let scrolls = () => pageEnd(layout().rows, 0, RESPONSE.h) < layout().rows.length
-  /** The buttons in the box, where the tablet draws no ink. */
-  let boxButtons = [BUTTONS.send, BUTTONS.clear]
+  let marking = () => writable(props.reply, props.view)
+  let boxed = () => props.view === "standard"
   return (
     <>
       <d-rect x={0} y={0} w={PAGE_W} h={PAGE_H} color="#ffffff" />
 
-      <MarkedReply reply={props.reply} row={first()} marks={props.marks} live={props.live} hover={props.hover} />
+      <MarkedReply
+        view={props.view}
+        reply={props.reply}
+        row={props.scroll}
+        marks={props.marks}
+        live={marking() ? props.live : null}
+        hover={marking() ? props.hover : null}
+      />
 
-      <NoInk rect={BUTTONS.exit} />
-      <Show when={scrolls()}>
-        <NoInk rect={BUTTONS.scrollUp} />
-        <NoInk rect={BUTTONS.scrollDown} />
-        <ChevronIcon rect={BUTTONS.scrollUp} up={true} color={first() > 0 ? INK : DIMMED} />
-        <ChevronIcon rect={BUTTONS.scrollDown} up={false} color={end() < layout().rows.length ? INK : DIMMED} />
-      </Show>
-
-      {/* The ink, kept to where the tablet draws it: in the box, and not on its buttons. */}
+      {/* The ink, kept to where the tablet draws it. The full view can have some too, while Claude thinks. */}
       <view position="absolute" left={BOX.x} top={BOX.y} width={BOX.w} height={BOX.h} overflow="hidden">
         <d-view x={-BOX.x} y={-BOX.y}>
-          <Strokes chunks={props.chunks} live={props.live} hover={props.hover} />
-          <For each={boxButtons}>{rect => <NoInk rect={rect} />}</For>
+          <Strokes chunks={props.chunks} live={boxed() ? props.live : null} hover={boxed() ? props.hover : null} />
         </d-view>
       </view>
-      <d-rect x={BOX.x} y={BOX.y} w={BOX.w} h={BOX.h} radius={BOX.radius} drawStyle="stroke" strokeWidth={4} color={INK} />
+      <Show when={boxed()}>
+        <d-rect x={BOX.x} y={BOX.y} w={BOX.w} h={BOX.h} radius={BOX.radius} drawStyle="stroke" strokeWidth={4} color={INK} />
+      </Show>
 
-      <SendIcon rect={BUTTONS.send} />
+      <d-rect x={0} y={BAR_H - BAR_LINE} w={PAGE_W} h={BAR_LINE} color={INK} />
+      <ExitIcon rect={BUTTONS.exit} />
+      <NewChatIcon rect={BUTTONS.newChat} />
+      <Show when={props.context}>{context => <ContextGauge rect={GAUGE} context={context()} />}</Show>
+      <ChevronIcon rect={BUTTONS.scrollUp} up={true} color={props.canScrollUp ? INK : DIMMED} />
+      <ChevronIcon rect={BUTTONS.scrollDown} up={false} color={props.canScrollDown ? INK : DIMMED} />
       <UndoIcon rect={BUTTONS.undo} mirrored={false} color={props.canUndo ? INK : DIMMED} />
       <UndoIcon rect={BUTTONS.redo} mirrored={true} color={props.canRedo ? INK : DIMMED} />
       <ClearIcon rect={BUTTONS.clear} />
-      <NewChatIcon rect={BUTTONS.newChat} />
-      <ExitIcon rect={BUTTONS.exit} />
-      <Show when={props.context}>{context => <ContextGauge rect={GAUGE} context={context()} />}</Show>
+      <ViewIcon rect={BUTTONS.view} full={!boxed()} />
+      <SendIcon rect={BUTTONS.send} />
     </>
   )
 }
 
-/** Covers the ink under a button, where the tablet draws none. */
-function NoInk(props: { rect: Rect }) {
-  let r = () => grow(props.rect, 1)
-  return <d-rect x={r().x} y={r().y} w={r().w} h={r().h} color="#ffffff" />
-}
-
 export type MarkedReplyProps = {
+  view: PageView
   reply: Reply
+  /** Shows the ink without the reply. */
+  inkOnly?: boolean
   /** The first row shown. */
   row: number
   marks: Mark[]
@@ -95,34 +94,34 @@ export type MarkedReplyProps = {
 /** A page of the reply with the marks on it, where the screen has it. A LAYOUT component. */
 export function MarkedReply(props: MarkedReplyProps) {
   let layout = createMemo(() => replyLayout(props.reply))
+  let area = () => RESPONSE[props.view]
+  let marks = () => MARKS[props.view]
   let top = () => rowsHeight(layout().rows, 0, props.row)
   return (
     <>
-      {/* Clipped to whole rows (text lines, drawings), so paging never shows half of one. */}
+      {/* Clipped to whole text lines. A drawing or picture can be cut off at the end of the page. */}
       <view
         position="absolute"
-        left={RESPONSE.x}
-        top={RESPONSE.y}
-        width={RESPONSE.w}
-        height={rowsHeight(layout().rows, props.row, pageEnd(layout().rows, props.row, RESPONSE.h))}
+        left={area().x}
+        top={area().y}
+        width={area().w}
+        height={shownHeight(layout().rows, props.row, area().h)}
         overflow="hidden"
       >
-        <view y={-top()} width={RESPONSE.w} flexShrink={0} flexDirection="column">
-          <For each={layout().blocks}>{block => replyBlock(block)}</For>
+        <view y={-top()} width={area().w} flexShrink={0} flexDirection="column">
+          <For each={props.inkOnly ? [] : layout().blocks}>{block => replyBlock(block)}</For>
         </view>
       </view>
 
       {/* The ink, kept to where the tablet draws it. */}
-      <Show when={props.reply.kind === "text"}>
-        <view position="absolute" left={MARKS.x} top={MARKS.y} width={MARKS.w} height={MARKS.h} overflow="hidden">
-          <d-view x={-MARKS.x} y={-MARKS.y}>
-            <d-view y={-top()}>
-              <Strokes chunks={props.marks} />
-            </d-view>
-            <Strokes chunks={[]} live={props.live} hover={props.hover} />
+      <view position="absolute" left={marks().x} top={marks().y} width={marks().w} height={marks().h} overflow="hidden">
+        <d-view x={-marks().x} y={-marks().y}>
+          <d-view y={-top()}>
+            <Strokes chunks={props.marks} />
           </d-view>
-        </view>
-      </Show>
+          <Strokes chunks={[]} live={props.live} hover={props.hover} />
+        </d-view>
+      </view>
     </>
   )
 }
@@ -204,14 +203,32 @@ export function BoxInk(props: { chunks: Chunk[] }) {
   )
 }
 
-/** An X: empty the box it is in. */
+/** An eraser on a line: remove all ink. */
 function ClearIcon(props: { rect: Rect }) {
+  let d = () => {
+    // Drawn on a 24-unit grid centered on the button, at 3 px a unit.
+    let p = (x: number, y: number) => `${props.rect.x + props.rect.w / 2 + (x - 12) * 3} ${props.rect.y + props.rect.h / 2 + (y - 12) * 3}`
+    return [
+      `M ${p(7, 21)} L ${p(2.7, 16.7)} Q ${p(1, 15)} ${p(2.7, 13.3)} L ${p(12.3, 3.7)} Q ${p(14, 2)} ${p(15.7, 3.7)}`, // the end that erases, and up
+      `L ${p(21.3, 9.3)} Q ${p(23, 11)} ${p(21.3, 12.7)} L ${p(13, 21)}`, // the other end, and down
+      `M ${p(7.5, 8.5)} L ${p(16.5, 17.5)} M ${p(7, 21)} L ${p(22, 21)}`, // the sleeve's edge, and the line
+    ].join(" ")
+  }
+  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color={INK} />
+}
+
+/** Four corners: pointing out to the full view, and in to go back. */
+function ViewIcon(props: { rect: Rect; full: boolean }) {
   let d = () => {
     let cx = props.rect.x + props.rect.w / 2
     let cy = props.rect.y + props.rect.h / 2
-    return `M ${cx - 20} ${cy - 20} L ${cx + 20} ${cy + 20} M ${cx + 20} ${cy - 20} L ${cx - 20} ${cy + 20}`
+    // The bend of each corner, and where its two lines end.
+    let [bend, end] = props.full ? [12, 34] : [32, 12]
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+      .map(([x, y]) => `M ${cx + x * end} ${cy + y * bend} L ${cx + x * bend} ${cy + y * bend} L ${cx + x * bend} ${cy + y * end}`)
+      .join(" ")
   }
-  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" color={INK} />
+  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color={INK} />
 }
 
 /** A U-turn arrow pointing left (undo), or right when mirrored (redo). */

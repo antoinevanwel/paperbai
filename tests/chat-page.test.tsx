@@ -3,7 +3,7 @@ import { createTexture, type TextureId } from "@solidrt/core/gpu"
 import { ChatPage } from "../src/ChatPage"
 import { RESPONSE, scrollTarget } from "../src/layout.ts"
 import { PAGE_H, PAGE_W } from "../src/page.ts"
-import { replyLayout, type Reply } from "../src/reply-layout.ts"
+import { FIGURE_MAX_H, replyLayout, type Reply } from "../src/reply-layout.ts"
 
 const DRAWING = `<svg viewBox="0 0 600 320">
   <rect x="60" y="60" width="200" height="200" fill="#ddd" stroke="#000" stroke-width="3"/>
@@ -21,7 +21,18 @@ const REPLY: Reply = {
 function Page(props: { reply: Reply; scroll: number }) {
   return (
     <view label="page" width={PAGE_W / 2} height={PAGE_H / 2} designSize={[PAGE_W, PAGE_H]}>
-      <ChatPage reply={props.reply} marks={[]} chunks={[]} live={null} canUndo={false} canRedo={false} context={null} scroll={props.scroll} />
+      <ChatPage
+        view="standard"
+        reply={props.reply}
+        marks={[]}
+        chunks={[]}
+        canUndo={false}
+        canRedo={false}
+        canScrollUp={false}
+        canScrollDown={false}
+        context={null}
+        scroll={props.scroll}
+      />
     </view>
   )
 }
@@ -36,8 +47,9 @@ test("a reply with a drawing shows its prose, its shapes and its labels", async 
   // Label inside the circle: centered on the circle's center (440 of 600 across the drawing's width).
   let circle = root.find({ text: "circle" }).box
   let page = root.find({ label: "page" }).box
-  let drawingLeft = page.x + (RESPONSE.x / PAGE_W) * page.width
-  let drawingW = (RESPONSE.w / PAGE_W) * page.width
+  // As wide as the reply, or as high as a drawing can be.
+  let drawingW = (Math.min(RESPONSE.standard.w, (FIGURE_MAX_H * 600) / 320) / PAGE_W) * page.width
+  let drawingLeft = page.x + (page.width - drawingW) / 2
   expect(Math.abs(circle.x + circle.width / 2 - (drawingLeft + (440 / 600) * drawingW)) < 3).toBe(true)
 }, { size: [PAGE_W / 2, PAGE_H / 2] })
 
@@ -49,28 +61,28 @@ test("an invalid drawing becomes a note, not an error", async app => {
   expect(root.find({ text: "After." }).visible).toBe(true)
 }, { size: [PAGE_W / 2, PAGE_H / 2] })
 
-test("a long reply pages down without cutting the drawing", async app => {
+test("a long reply pages down to the whole drawing", async app => {
   let para = (i: number) => `Paragraph ${i}: some words to fill the line and wrap it onto a second line on the tablet.`
   let reply: Reply = {
     kind: "text",
     text: [1, 2, 3, 4, 5, 6].map(para).join("\n\n") + `\n\n${DRAWING}\n\n` + [7, 8, 9].map(para).join("\n\n"),
   }
   let rows = replyLayout(reply).rows
-  let next = scrollTarget(0, 1, rows, RESPONSE.h)
+  let next = scrollTarget(0, 1, rows, RESPONSE.standard.h)
   expect(next > 0).toBe(true)
   let root = await app.mount(() => <Page reply={reply} scroll={next} />)
   await app.settle()
-  // The drawing did not fit under the first page's text, so it is whole on the second page.
+  // The drawing is cut off under the first page's text, and whole on the second page.
   expect(root.find({ text: "square" }).visible).toBe(true)
   expect(root.find({ text: "circle" }).visible).toBe(true)
   // Its whole row (the square's top to the label under it) is inside the reply area.
   let page = root.find({ label: "page" }).box
   let k = page.height / PAGE_H
   let square = root.find({ text: "square" }).box
-  expect(square.y + square.height <= page.y + (RESPONSE.y + RESPONSE.h) * k).toBe(true)
-  // The first page's text scrolled up out of view, all but its last line kept for context.
+  expect(square.y + square.height <= page.y + (RESPONSE.standard.y + RESPONSE.standard.h) * k).toBe(true)
+  // The first page's text scrolled up out of view.
   let prose = root.find({ text: /^Paragraph 1:/ }).box
-  expect(prose.y < page.y + RESPONSE.y * k).toBe(true)
+  expect(prose.y < page.y + RESPONSE.standard.y * k).toBe(true)
 }, { size: [PAGE_W / 2, PAGE_H / 2] })
 
 test("a picture is drawn full width with its caption under it", async app => {
@@ -97,7 +109,7 @@ test("a picture is drawn full width with its caption under it", async app => {
   // Scaled up to twice its pixels at most (300 -> 600 tablet pixels), centered in the reply's width.
   expect(Math.round(pic.width / k)).toBe(600)
   expect(Math.round(pic.height / k)).toBe(400)
-  expect(Math.abs(pic.x + pic.width / 2 - (page.x + (RESPONSE.x + RESPONSE.w / 2) * k)) < 1).toBe(true)
+  expect(Math.abs(pic.x + pic.width / 2 - (page.x + (RESPONSE.standard.x + RESPONSE.standard.w / 2) * k)) < 1).toBe(true)
   let mid = root.find({ kind: "texture" }).pixel(Math.round(pic.width / 2), Math.round(pic.height / 2))
   expect(Math.abs(mid[0] - 128) <= 2).toBe(true)
   let caption = root.find({ text: "A gray rectangle" }).box

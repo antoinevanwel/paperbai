@@ -7,46 +7,78 @@ draws only the ink of the pen, so writing has no delay.
 
 The screen is 1404 x 1872 pixels, in portrait. `src/layout.ts` has the geometry.
 
-| Part | Contents |
+A bar with all buttons is at the top. The hand that writes is below it, so it
+does not touch the buttons. The bar is the same in the two views:
+
+| View | Below the bar |
 |---|---|
-| Top | The reply. The exit icon is at the right. |
-| Right of the reply | Scroll up and scroll down, only if the reply is longer than the page. |
-| Bottom left | Undo, redo, new chat, and the context gauge. |
-| Bottom | The box to write in. Clear is in its top right corner, and Send in its bottom right corner. |
+| Standard | The reply, and the box to write in. |
+| Full screen | The reply, on the full page. There is no box. |
 
-The pen makes ink in the box and on the reply. While there is no reply, it makes
-ink only in the box. The pen and a finger can tap the buttons.
-The hand that holds the pen does nothing.
+The pen and a finger can tap the buttons. The hand that holds the pen does
+nothing.
 
-## Marks on the reply
+The pen makes ink in these places:
+
+| View | Page | Ink |
+|---|---|---|
+| Standard | A reply | In the box and on the reply. |
+| Standard | No reply | In the box. |
+| Full screen | A reply, an error, or an empty page | On the full page. |
+| Full screen | Claude thinks | None. The reply replaces the page. |
+
+## The full-screen view
+
+Write the message on the page: on the reply, next to it, or below it. Scroll down
+to get a blank page below the reply or below your last ink.
+
+The lines of the reply are the same in the two views. Thus the ink on the reply
+stays on the same words when you change the view.
+
+If you are at the end of a long reply, the full-screen view moves it down to fill
+the page. It does not do this if there is ink in the box, because the ink would
+then be on top of the text.
+
+- When you go to the full-screen view, the ink in the box stays at its place on
+  the screen. It is then ink on the page.
+- When you go back, that ink stays on the page. Scroll down to see it.
+- If you change the view while Claude thinks, the ink in the box goes to the next
+  reply.
+
+## Ink on the reply
 
 You can circle, underline or write on the reply, and ask about it. Write the
 question in the box, or on the reply itself.
 
-- The marks stay with the text when you scroll.
-- The eraser removes the marks, but not the reply. The tablet draws the eraser in
+- The ink stays with the text when you scroll.
+- The eraser removes the ink, but not the reply. The tablet draws the eraser in
   white, so the text below it comes back when the pen lifts.
-- Send removes the marks, because the next reply replaces the reply.
+- Send removes the ink, because the next reply replaces the reply.
 
 ## The buttons
 
+The buttons in the bar, from left to right:
+
 | Button | Function |
 |---|---|
-| Send | Sends the message to Claude, and removes the ink. |
-| Clear | Removes the ink in the box and on the reply. |
-| Undo, redo | Removes the last stroke in the box or on the reply, or puts it back. |
-| New chat | Starts a new conversation, and clears the screen. |
-| Scroll up, scroll down | Moves the reply by one page. One line stays for context. |
 | Exit | Disconnects. The UI of the tablet comes back. |
+| New chat | Starts a new conversation, and clears the screen. |
+| Scroll up, scroll down | Moves the reply by one page. No line is on two pages. A picture that does not fit is cut off at the end of the page, and the next page starts with the full picture. The button is gray when there is no more to show. |
+| Undo, redo | Removes the last stroke, or puts it back. |
+| Clear | Removes all ink, in the box and on the reply. You cannot undo this. |
+| Full screen | Changes the view. |
+| Send | Sends the message to Claude, and removes the ink. |
+
+The context gauge is next to New chat.
 
 A message has these parts, in this order:
 
 | Part | When |
 |---|---|
-| An image of the reply with the marks | One for each page that has marks. |
+| An image of the page with the reply and the ink | One for each page that has ink. |
 | An image of the box | If there is ink in the box. |
 
-If Claude gives an error, the app keeps the message. Tap Send with an empty box to
+If Claude gives an error, the app keeps the message. Tap Send without new ink to
 send it again. If you write a new message, or tap Clear, the app drops the old one.
 
 The gauge is a ring. It shows how much of the context window of Claude is in use.
@@ -58,7 +90,8 @@ tokens after each reply.
 The mirror of remlink sends the images.
 
 - The app asks only for the part that changed: the reply, the history icons, the
-  gauge, or the area of the ink that changed.
+  scroll icons, the gauge, or the area of the ink that changed. A change of the
+  view changes the full page.
 - The mirror sends parts that are far apart one by one.
 - A part where the pen writes waits until the pen lifts. If not, the image would
   remove the stroke that the tablet draws at that time.

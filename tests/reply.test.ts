@@ -1,6 +1,6 @@
 import { test, expect } from "flux:test"
 import { encodeImage } from "flux:image"
-import { pageEnd, scrollTarget } from "../src/layout.ts"
+import { pageEnd, scrollTarget, shownHeight } from "../src/layout.ts"
 import { splitReply, svgLabels } from "../src/reply-format.ts"
 import { preparePicture, shrink } from "../src/picture.ts"
 import { formatTokens } from "../src/format.ts"
@@ -12,29 +12,32 @@ test("token counts read short", () => {
   expect(formatTokens(1200000)).toBe("1.2M")
 })
 
-let lines = (n: number) => Array.from({ length: n }, () => ({ h: 10, line: true }))
+let lines = (n: number) => Array.from({ length: n }, () => ({ h: 10 }))
 
-test("scrollTarget pages by a screen less one line and clamps to a full last page", () => {
-  // 45 lines, 18 to a page: pages start at 0, 17, then the last full page at 27.
+test("scrollTarget pages like a book, and stops at the last page", () => {
+  // 45 lines, 18 to a page: pages start at 0, 18 and 36.
   let rows = lines(45)
-  expect(scrollTarget(0, 1, rows, 180)).toBe(17)
-  expect(scrollTarget(17, 1, rows, 180)).toBe(27)
-  expect(scrollTarget(27, 1, rows, 180)).toBe(27)
-  expect(scrollTarget(27, -1, rows, 180)).toBe(10)
-  expect(scrollTarget(10, -1, rows, 165)).toBe(0)
+  expect(scrollTarget(0, 1, rows, 180)).toBe(18)
+  expect(scrollTarget(18, 1, rows, 180)).toBe(36)
+  expect(scrollTarget(36, 1, rows, 180)).toBe(36)
+  expect(scrollTarget(36, -1, rows, 180)).toBe(18)
+  expect(scrollTarget(10, -1, rows, 180)).toBe(0)
   // A reply that fits never moves.
   expect(scrollTarget(0, 1, lines(12), 180)).toBe(0)
   expect(scrollTarget(0, -1, lines(12), 180)).toBe(0)
 })
 
-test("a drawing is one row: it starts the next page whole and is not kept as overlap", () => {
+test("a drawing that does not fit is cut off, and starts the next page whole", () => {
   // 10 lines, a drawing 150 tall, 10 lines; a page is 165.
-  let rows = [...lines(10), { h: 150, line: false }, ...lines(10)]
+  let rows = [...lines(10), { h: 150, figure: true }, ...lines(10)]
   expect(pageEnd(rows, 0, 165)).toBe(10) // the drawing does not fit after the lines
-  expect(scrollTarget(0, 1, rows, 165)).toBe(9) // the last line stays for context
-  expect(pageEnd(rows, 9, 165)).toBe(11) // one line, then the whole drawing
-  expect(scrollTarget(9, 1, rows, 165)).toBe(11) // the drawing is not kept: start after it
-  expect(scrollTarget(11, -1, rows, 165)).toBe(10) // back: the drawing fills the page
+  expect(shownHeight(rows, 0, 165)).toBe(165) // but its top fills the page
+  expect(shownHeight(rows, 0, 105)).toBe(105)
+  expect(shownHeight(lines(20), 0, 165)).toBe(160) // a line is not cut
+  expect(scrollTarget(0, 1, rows, 165)).toBe(10)
+  expect(pageEnd(rows, 10, 165)).toBe(12) // the whole drawing, then one line
+  expect(scrollTarget(10, 1, rows, 165)).toBe(12)
+  expect(scrollTarget(12, -1, rows, 165)).toBe(10)
   expect(scrollTarget(10, -1, rows, 165)).toBe(0)
 })
 
