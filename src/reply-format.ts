@@ -1,0 +1,114 @@
+// A reply as blocks: prose, drawings Claude wrote as inline SVG, and pictures
+// from the web it linked with <img src> (or markdown's ![alt](url)). Pure, so
+// it runs under bun and in tests.
+//
+// The renderer's SVG parser skips <text>, so a drawing's labels are pulled out
+// here and drawn as text on top of it (svgLabels). Only labels placed in the
+// document's own coordinates come out right: a transform on a <text> or on a
+// group around it is not applied. The system prompt asks for that shape.
+
+export type Segment = { kind: "text"; text: string } | { kind: "svg"; src: string } | { kind: "image"; url: string; alt: string }
+
+/**
+ * A block that is not prose: an <svg> document, bare or inside a code fence
+ * (```svg, ```xml, ```html or plain ```), an <img> tag, or a markdown image.
+ */
+const BLOCK =
+  /```[a-z]*[ \t]*\n?\s*(<svg\b[\s\S]*?<\/svg>)\s*```|(<svg\b[\s\S]*?<\/svg>)|(<img\b[^>]*>)|!\[([^\]\n]*)\]\(\s*<?(https?:\/\/[^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/gi
+
+export function splitReply(text: string): Segment[] {
+  let out: Segment[] = []
+  let pushText = (t: string) => {
+    let trimmed = t.replace(/^\s*\n/, "").replace(/\s+$/, "")
+    if (trimmed.trim()) out.push({ kind: "text", text: trimmed })
+  }
+  let at = 0
+  for (let m of text.matchAll(BLOCK)) {
+    let block: Segment | null
+    if (m[1] ?? m[2]) block = { kind: "svg", src: m[1] ?? m[2] }
+    else if (m[3]) {
+      let a = attributes(m[3].slice(4, m[3].endsWith("/>") ? -2 : -1))
+      let url = a.src ? decodeEntities(a.src) : ""
+      block = /^https?:\/\//i.test(url) ? { kind: "image", url, alt: decodeEntities(a.alt ?? "").trim() } : null
+    } else block = { kind: "image", url: m[5], alt: m[4].trim() }
+    if (!block) continue // an <img> without a web address stays in the prose
+    pushText(text.slice(at, m.index))
+    out.push(block)
+    at = m.index + m[0].length
+  }
+  pushText(text.slice(at))
+  return out
+}
+
+export type SvgLabel = {
+  text: string
+  x: number
+  /** Where `y` sits on the text: the baseline (SVG's default), its middle, or its top. */
+  baseline: "alphabetic" | "middle" | "hanging"
+  y: number
+  anchor: "start" | "middle" | "end"
+  fontSize: number
+  fontWeight: 400 | 700
+  fontStyle: "normal" | "italic"
+  fontFamily: "sans" | "serif" | "mono"
+  color: string
+}
+
+const TEXT_ELEMENT = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi
+
+/** The <text> elements of an SVG document, with what is needed to draw them. */
+export function svgLabels(src: string): SvgLabel[] {
+  let labels: SvgLabel[] = []
+  for (let m of src.matchAll(TEXT_ELEMENT)) {
+    let a = attributes(m[1])
+    let text = decodeEntities(m[2].replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim()
+    if (!text) continue
+    let weight = a["font-weight"] ?? ""
+    let family = (a["font-family"] ?? "").toLowerCase()
+    let fill = a["fill"]
+    let baseline = (a["dominant-baseline"] ?? a["alignment-baseline"] ?? "").toLowerCase()
+    labels.push({
+      text,
+      x: number(a["x"], 0) + number(a["dx"], 0),
+      y: number(a["y"], 0) + number(a["dy"], 0),
+      baseline: baseline === "middle" || baseline === "central" ? "middle" : baseline === "hanging" || baseline.includes("before-edge") ? "hanging" : "alphabetic",
+      anchor: a["text-anchor"] === "middle" ? "middle" : a["text-anchor"] === "end" ? "end" : "start",
+      fontSize: number(a["font-size"], 16),
+      fontWeight: weight === "bold" || weight === "bolder" || Number(weight) >= 600 ? 700 : 400,
+      fontStyle: a["font-style"] === "italic" ? "italic" : "normal",
+      fontFamily: family.includes("mono") || family.includes("courier") ? "mono" : family.includes("serif") && !family.includes("sans") ? "serif" : "sans",
+      color: fill && fill !== "none" && fill !== "currentColor" ? fill : "#000000",
+    })
+  }
+  return labels
+}
+
+/** An element's attributes, with `style="a: b; ..."` entries merged in (style wins, as in SVG). */
+function attributes(source: string): Record<string, string> {
+  let out: Record<string, string> = {}
+  for (let m of source.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out[m[1].toLowerCase()] = m[2] ?? m[3]
+  if (out.style) {
+    for (let decl of out.style.split(";")) {
+      let i = decl.indexOf(":")
+      if (i > 0) out[decl.slice(0, i).trim().toLowerCase()] = decl.slice(i + 1).trim()
+    }
+  }
+  return out
+}
+
+/** A length's number ("14", "14px", "1.5e1"); `fallback` for anything else. Lists ("10 20") take the first. */
+function number(value: string | undefined, fallback: number): number {
+  let n = parseFloat(value ?? "")
+  return Number.isFinite(n) ? n : fallback
+}
+
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&amp;/g, "&")
+}
