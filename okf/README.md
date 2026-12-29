@@ -79,7 +79,7 @@ If the bug also gives a problem in this app, that problem has its own file in
 
 - A bug that you fix immediately needs no file, unless the reason is important
   later.
-- How the app works is in `docs/`. If a fix changes that, change `docs/` too.
+- How to use the app is in `README.md`. If a fix changes that, change `README.md` too.
 - Do not put private data in these files: no addresses, no names of computers, no
   text of a conversation.
 

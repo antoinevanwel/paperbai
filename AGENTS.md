@@ -8,13 +8,36 @@ should open whenever the work matches its trigger.
 
 ## This app
 
-`docs/chat.md` tells how the app works, and has a table of the source files.
+The app draws the full screen of the tablet and sends it as images. The tablet
+draws only the ink of the pen. `README.md` tells how the user works with the app.
+If you change that, change `README.md` too. The comments in the source files tell
+how the parts work.
+
+| File in `src/` | Function |
+|---|---|
+| `index.tsx` | The window. |
+| `app.tsx` | The routes, and the layout around the pages. |
+| `state.ts` | What the pages share: the link, the chat, and the notice. |
+| `routes/` | The pages: `/` connects to the tablet, `/setup` disconnects from it. |
+| `chat.tsx` | The flow between the tablet and Claude. |
+| `components/tablet-page.tsx` | The screen of the tablet. |
+| `layout.ts` | The geometry of the screen, and the pages of a long reply. |
+| `marks.ts` | The ink: on the reply or in the box, its position, and the eraser. |
+| `reply-format.ts`, `reply-layout.ts` | The parts of a reply, and their sizes. |
+| `images.ts`, `picture.ts` | The pictures from the web. |
+| `claude.ts`, `prompt.ts` | The Claude process and its instructions. |
+| `tablet.ts` | The steps of the setup, the link, and `settings.json`. |
+| `pairing.ts` | The files with the key of the app and the key of the tablet. |
+| `components/setup-panel.tsx` | The form of the setup. |
+| `components/link-bar.tsx` | The status of the link, and Connect. |
 
 - The route tree is in `src/app.tsx`, not in `src/index.tsx` as the notes of the
   router say. Keep it there: the tests mount `<App>` with a fake tablet and a fake
   Claude, and use the real routes.
 - What must stay when the page changes (the link, the conversation) belongs to the
   layout in `src/app.tsx`. The pages get it from the context in `src/state.ts`.
+- Send only the part of the screen that changed (`mirror.requestPush`), not the
+  full page: the tablet refreshes slowly.
 - `src/components/` has what draws, `src/routes/` has the pages, and `src/` has the
   state, the flow and the logic.
 - File names are in lowercase with hyphens, also for a component: `LinkBar` is in

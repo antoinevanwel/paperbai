@@ -2,7 +2,7 @@
 // layout, so the conversation and the ink stay when the window shows another
 // page. The tablet is the real interface: write in the box or on the last
 // reply, or anywhere in the full view, tap Send, and the reply comes back onto
-// its screen (docs/chat.md).
+// its screen.
 
 import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js"
 import { encodeImage } from "flux:image"

@@ -1,4 +1,4 @@
-// The entry: handwriting on the reMarkable, answered by Claude (docs/chat.md).
+// The entry: handwriting on the reMarkable, answered by Claude.
 import { render } from "@solidrt/core"
 import { theme, Window } from "@solidrt/components"
 import { App } from "./app"

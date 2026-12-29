@@ -8,7 +8,7 @@ on the full page.
 
 The app runs on your computer. It is a [SolidRT](https://solidrt.com) app. It
 uses [remlink](https://github.com/antoinevanwel/remlink) to connect to the
-tablet. [docs/chat.md](docs/chat.md) tells how the app works.
+tablet.
 
 ## Requirements
 
@@ -35,8 +35,50 @@ If a new version of the app needs a new server, the app installs it at the next
 connection. The old one stays on the tablet. If the tablet does not know the app,
 for example after a reset, click "Set up tablet".
 
-While the app is connected, it replaces the UI of the tablet. Tap the exit icon
-at the left end of the action bar to get the UI of the tablet back.
+While the app is connected, it replaces the UI of the tablet. Tap Exit to get the
+UI of the tablet back.
+
+## Use the app
+
+The action bar on the tablet has all buttons. Tap them with the pen or a finger.
+From left to right:
+
+| Button | Function |
+|---|---|
+| Exit | Disconnects. The UI of the tablet comes back. |
+| New chat | Starts a new conversation, and clears the screen. |
+| Scroll up, scroll down | Moves the reply by half a page. The button is gray when there is no more to show. |
+| Undo, redo | Removes the last stroke, or puts it back. |
+| Clear | Removes the ink in the box. In the full-screen view, it removes all ink. You cannot undo this. |
+| Full screen | Changes the view. |
+| Send | Sends the message to Claude, and removes the ink. |
+
+The ring next to New chat shows how much of the context window of Claude is in
+use. It appears with the first reply.
+
+There are two views:
+
+| View | Where you write |
+|---|---|
+| Standard | In the box below the action bar, and on the reply above it. |
+| Full screen | On the full page: on the reply, next to it, or below it. There is no box. |
+
+- To ask about a part of a reply, circle it, underline it or write on it. The ink
+  stays with the text when you scroll or change the view.
+- The eraser removes ink. It does not remove the reply.
+- To get a blank page in the full-screen view, scroll down below the reply.
+- When you go to the full-screen view, the ink in the box becomes ink on the page.
+  It stays on the page when you go back. Scroll down to see it.
+- Claude gets an image of each page that has ink, and an image of the box if there
+  is ink in it.
+- If Claude gives an error, tap Send without new ink to send the message again.
+
+A reply can have text, drawings, and a maximum of 4 pictures from the web. The
+tablet shows them in gray. If the app cannot show a picture, a line gives the
+reason.
+
+Claude can search the web and read web pages. It has no other tools. It does not
+use your `CLAUDE.md` files and plugins.
 
 ## Use WiFi
 
