@@ -27,11 +27,11 @@ The setup is necessary only one time. It does these steps:
 1. It logs in on the tablet with the password. It does not store the password.
 2. It makes a key pair, and adds the public key to the tablet. The private key
    stays on your computer. The app logs in with this key from then on.
-3. It installs the remlink server in `/home/root/remlink`.
+3. It installs the remlink server in `/home/root/remlink/<version>`.
 
-If a new version of the app needs a new server, the button "Update tablet"
-shows. If the tablet does not know the app, for example after a reset, click
-"Set up tablet".
+If a new version of the app needs a new server, the app installs it at the next
+connection. The old one stays on the tablet. If the tablet does not know the app,
+for example after a reset, click "Set up tablet".
 
 While the app is connected, it replaces the UI of the tablet. Tap the exit icon
 at the top right to get the UI of the tablet back.
@@ -67,7 +67,7 @@ rm-ssh-over-wlan off
 |---|---|
 | `bun run dev` | Starts the dev server and the app. |
 | `bun run check` | Builds the app and checks the types. |
-| `bun run test` | Runs the tests. They need `sshd`. Do not use `bun test`. |
+| `bun run test` | Runs the tests. Do not use `bun test`. |
 | `bun run pack` | Makes a standalone build in `dist/`. |
 
 ## License

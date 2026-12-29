@@ -11,7 +11,6 @@ import { createPageCapture, createTabletInput, createTabletMirror, type Spawn } 
 import { LinkBar } from "./components/LinkBar"
 import { createNotice, errorText } from "./notice"
 import { PAGE_H, PAGE_W } from "./page"
-import { setupErrorText } from "./pairing.ts"
 import { SetupPanel } from "./SetupPanel"
 import { createTablet } from "./tablet"
 import { PAGE_EDGE } from "./theme"
@@ -158,15 +157,6 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     }
   }
 
-  async function updateTablet() {
-    try {
-      await tablet.update()
-      flash("The tablet is up to date")
-    } catch (e) {
-      flash(`Update failed: ${setupErrorText(e)}`)
-    }
-  }
-
   let page = (inWindow: boolean) => (
     <ChatPage
       reply={reply()}
@@ -202,7 +192,7 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
       <Show when={!tablet.setup()} fallback={setupPanel()}>
         <View layout={{ flex: 1, padding: 16, gap: 12 }}>
           <View layout={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <LinkBar tablet={tablet} onUpdate={updateTablet} />
+            <LinkBar tablet={tablet} />
             {tool("Undo", "undo", () => !input.canUndo())}
             {tool("Redo", "redo", () => !input.canRedo())}
             {tool("New chat", "newChat")}

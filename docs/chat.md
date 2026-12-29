@@ -65,9 +65,9 @@ A reply can contain:
 | `ChatScreen.tsx` | The window, and the flow between the tablet and Claude. |
 | `ChatPage.tsx` | The screen of the tablet. |
 | `layout.ts` | The geometry of the screen, and the pages of a long reply. |
-| `SetupPanel.tsx`, `pairing.ts` | The setup of a new tablet: the key of the app, and the server. |
-| `wifi.ts` | The WiFi address of the tablet, and SSH over WiFi. |
-| `tablet.ts` | The link, `settings.json`, and the update of the server. |
+| `SetupPanel.tsx` | The window for the setup of a new tablet. |
+| `tablet.ts` | The steps of the setup, the link, and `settings.json`. |
+| `pairing.ts` | The files with the key of the app and the key of the tablet. |
 | `claude.ts`, `prompt.ts` | The Claude process and its instructions. |
 | `reply-format.ts`, `reply-layout.ts` | The parts of a reply, and their sizes. |
 | `images.ts`, `picture.ts`, `picture-worker.ts` | The pictures from the web. |

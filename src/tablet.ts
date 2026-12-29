@@ -1,40 +1,48 @@
-// The link to the tablet, as the app uses it: the setup of a new tablet, the
-// connection, and the update of the server on it.
+// The link to the tablet, as the app uses it: the setup of a new tablet, and the
+// connection. The link installs the server itself when the tablet does not have
+// it, for example after an update of the app.
 //
 // The app tries the WiFi address first, then USB. The router can give the
 // tablet another address: the app reads it again at each connection by USB.
 
 import { createSignal } from "solid-js"
 import { file } from "flux:fs"
-import { createTabletLink, SERVER_VERSION, spawnSsh, USB_HOST, type LinkStatus, type Spawn } from "remlink/solidrt"
+import { createTabletLink, findWifi, installServer, pairTablet, spawnSsh, USB_HOST, type LinkStatus, type Spawn, type Wifi } from "remlink/solidrt"
 import { errorText } from "./notice.ts"
-import { install, isPaired, pair, sshOptions } from "./pairing.ts"
-import { findWifi, parseAddress } from "./wifi.ts"
+import { loadPairing, ssh, storePairing } from "./pairing.ts"
 
 const SETTINGS_FILE = "settings.json"
+
+const NO_WIFI = {
+  "no-wifi": "The tablet is not connected to WiFi.",
+  unreachable: "This computer cannot reach the tablet by WiFi. Check that both are on the same network.",
+  "not-allowed": "The tablet did not turn on SSH over WiFi.",
+}
+
+/** What remlink does on the tablet over SSH. */
+const REMOTE = { pairTablet, installServer, findWifi }
 
 export type Tablet = ReturnType<typeof createTablet>
 
 /**
  * Call it in a component body. For tests, `spawn` replaces the tablet, which
- * then needs no setup, `wifi` replaces `findWifi`, and `installServer` replaces
- * the installation of an update.
+ * then needs no setup, and `remote` replaces what remlink does over SSH.
  */
-export function createTablet(options: { spawn?: Spawn; wifi?: typeof findWifi; installServer?: (host: string) => Promise<void> } = {}) {
-  let wifi = options.wifi ?? (options.spawn ? null : findWifi)
+export function createTablet(options: { spawn?: Spawn; remote?: Partial<typeof REMOTE> } = {}) {
+  let remote = { ...REMOTE, ...options.remote }
   // Not a signal: connect() reads it at once, and a signal's write lands later.
   let settings: Settings = { useWifi: false, wifiAddress: null }
   let link = createTabletLink({
     hosts: () => (settings.useWifi && settings.wifiAddress ? [`root@${settings.wifiAddress}`, USB_HOST] : [USB_HOST]),
-    spawn: options.spawn ?? spawnSsh(sshOptions),
-    installHint: "set up the tablet again",
+    spawn: options.spawn ?? spawnSsh(ssh),
+    install: (host, signal) => remote.installServer(host, ssh, { signal }),
   })
   // With the status as given: the signal has the new one only later.
   link.onStatus(s => void refreshAddress(s))
   let [setup, setSetup] = createSignal<"first" | "again" | null>(null)
 
   async function start() {
-    if (!options.spawn && !(await isPaired())) return void setSetup("first")
+    if (!options.spawn && !(await loadPairing())) return void setSetup("first")
     setSetup(null)
     settings = await loadSettings()
     link.connect()
@@ -47,43 +55,28 @@ export function createTablet(options: { spawn?: Spawn; wifi?: typeof findWifi; i
 
   /** Reads the WiFi address again when the tablet is on the cable. */
   async function refreshAddress(s: LinkStatus) {
-    if (!wifi || !settings.useWifi || s.state !== "connected" || s.host !== USB_HOST) return
+    if (!settings.useWifi || s.state !== "connected" || s.host !== USB_HOST) return
     try {
-      let { address } = await wifi(USB_HOST)
+      let { address } = await remote.findWifi(ssh)
       if (address && settings.useWifi && address !== settings.wifiAddress) await save({ useWifi: true, wifiAddress: address })
     } catch (e) {
       console.warn(`[wifi] no address: ${e}`)
     }
   }
 
-  /** Resolves to the version of the server at the next connection. Rejects when that fails; the link itself tries again. */
-  function nextServer(): Promise<string> {
-    return new Promise((resolve, reject) => {
-      let off = link.onStatus(s => {
-        if (s.state === "connecting") return
-        off()
-        if (s.state === "connected") resolve(s.hello.server)
-        else reject(new Error(s.state === "error" ? s.message : "The app was disconnected."))
-      })
-    })
-  }
-
   /** The WiFi step of the setup. Without WiFi the app works by USB, so a failure is only a message. */
   async function setUpWifi(): Promise<string> {
     // Without an address, the next connection by USB looks for it again.
     await save({ useWifi: true, wifiAddress: null })
-    let why: string
+    let found: Wifi
     try {
-      let found = await findWifi(USB_HOST, { turnOn: true })
-      if (found.address !== null) {
-        await save({ useWifi: true, wifiAddress: found.address })
-        return "The tablet is ready. You can unplug the cable now."
-      }
-      why = found.why
+      found = await remote.findWifi(ssh, { turnOn: true })
     } catch (e) {
-      why = errorText(e)
+      return `The tablet is ready, but only by USB. ${errorText(e)}`
     }
-    return `The tablet is ready, but only by USB. ${why}`
+    if (found.address === null) return `The tablet is ready, but only by USB. ${NO_WIFI[found.reason]}`
+    await save({ useWifi: true, wifiAddress: found.address })
+    return "The tablet is ready. You can unplug the cable now."
   }
 
   return {
@@ -100,9 +93,11 @@ export function createTablet(options: { spawn?: Spawn; wifi?: typeof findWifi; i
     /** Pairs with the tablet on the USB cable, installs the server and connects. Resolves to what to tell the user. */
     async setUp(password: string, useWifi: boolean, onStep: (text: string) => void): Promise<string> {
       onStep("Connecting to the tablet…")
-      await pair({ password })
+      // With the pairing that the app has, the tablet gets no second key.
+      await storePairing(await remote.pairTablet({ password, comment: "paperbai", pairing: (await loadPairing()) ?? undefined }))
       onStep("Installing on the tablet…")
-      await install(USB_HOST)
+      // The link would do this too, but here the setup shows it when it fails.
+      await remote.installServer(USB_HOST, ssh)
       let result = "The tablet is ready."
       if (useWifi) {
         onStep("Looking for the tablet on WiFi…")
@@ -120,23 +115,6 @@ export function createTablet(options: { spawn?: Spawn; wifi?: typeof findWifi; i
       await save({ useWifi: true, wifiAddress: address })
       await start()
     },
-    /** A signal: whether the server on the tablet is not the one this app was built with. */
-    needsUpdate: () => {
-      let s = link.status()
-      return s.state === "connected" && s.hello.server !== SERVER_VERSION
-    },
-    /** Installs this app's server and starts it. Rejects when the tablet does not run it then. */
-    async update() {
-      let s = link.status()
-      if (s.state !== "connected") throw new Error("The tablet is not connected.")
-      await (options.installServer ?? install)(s.host)
-      // Disconnected meanwhile, by the user: leave it so. The next connection starts the new server.
-      if (link.status().state === "idle") return
-      link.disconnect()
-      link.connect()
-      let server = await nextServer()
-      if (server !== SERVER_VERSION) throw new Error(`The tablet still has version ${server}.`)
-    },
   }
 }
 
@@ -147,6 +125,8 @@ export function statusText(s: LinkStatus): string {
       return "Not connected"
     case "connecting":
       return "Connecting…"
+    case "installing":
+      return "Installing on the tablet…"
     case "connected":
       return s.host === USB_HOST ? "Connected by USB" : "Connected by WiFi"
     case "error":
@@ -169,4 +149,10 @@ async function loadSettings(): Promise<Settings> {
     console.warn(`${SETTINGS_FILE} is not readable, using the default: ${e}`)
   }
   return settings
+}
+
+/** What the user typed as an address, or null when it cannot be one. */
+export function parseAddress(text: string): string | null {
+  let address = text.trim().replace(/^root@/, "")
+  return /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(address) ? address : null
 }

@@ -5,9 +5,9 @@ import { Show } from "solid-js"
 import { Button, Text, View } from "@solidrt/components"
 import { statusText, type Tablet } from "@/tablet"
 
-const DOT = { idle: "#b5b0a6", connecting: "#d9a13b", connected: "#3d9a5b", error: "#c4493d" }
+const DOT = { idle: "#b5b0a6", connecting: "#d9a13b", installing: "#d9a13b", connected: "#3d9a5b", error: "#c4493d" }
 
-export function LinkBar(props: { tablet: Tablet; onUpdate: () => Promise<void> }) {
+export function LinkBar(props: { tablet: Tablet }) {
   let status = () => props.tablet.link.status()
   let idle = () => status().state === "idle"
   return (
@@ -17,9 +17,6 @@ export function LinkBar(props: { tablet: Tablet; onUpdate: () => Promise<void> }
         <Text layout={{ flexShrink: 1 }}>{statusText(status())}</Text>
       </View>
       <view flex={1} />
-      <Show when={props.tablet.needsUpdate()}>
-        <Button onPress={() => props.onUpdate()}>Update tablet</Button>
-      </Show>
       <Show when={status().state === "error"}>
         <Button onPress={() => props.tablet.askSetup()}>Set up tablet</Button>
       </Show>
