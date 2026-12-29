@@ -15,7 +15,7 @@ import { PAGE_H, PAGE_W } from "./page"
 import { SetupPanel } from "./SetupPanel"
 import { createTablet } from "./tablet"
 import { PAGE_EDGE } from "./theme"
-import { union, type Rect } from "remlink/rect"
+import { inRect, union, type Rect } from "remlink/rect"
 import type { Chunk } from "remlink/strokes"
 import { BoxInk, ChatPage, MarkedReply } from "./ChatPage"
 import { createClaude, hasClaude, toBase64, type Claude, type ContentBlock, type ContextUsage } from "./claude.ts"
@@ -177,7 +177,7 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
 
   function press(id: ButtonId) {
     if (id === "send") send()
-    else if (id === "clear") clear()
+    else if (id === "clear") view() === "standard" ? clearBox() : clear()
     else if (id === "undo") pushInk(input.undo())
     else if (id === "redo") pushInk(input.redo())
     else if (id === "newChat") newChat()
@@ -218,6 +218,18 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
   function clear() {
     unanswered = null
     pushInk(input.clear())
+  }
+
+  /** Removes the ink in the box, and drops a message that failed. The ink on the reply stays. */
+  function clearBox() {
+    unanswered = null
+    // The input goes by where a stroke started on the screen. Ink from the full
+    // view can have started where the box is, and it is on the page now: then
+    // only the strokes of the box are named, by their starts.
+    let started = input.finished().filter(chunk => inRect(BOX, chunk.points[0], chunk.points[1]))
+    let box = new Set(boxInk())
+    let own = started.filter(chunk => box.has(chunk))
+    pushInk(input.clear(own.length === started.length ? BOX : own.map(({ points: [x, y] }) => ({ x, y, w: 1, h: 1 }))))
   }
 
   let boxWritten = () => boxInk().some(inBox)

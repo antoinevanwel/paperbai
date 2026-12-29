@@ -70,7 +70,7 @@ The buttons in the action bar, from left to right:
 | New chat | Starts a new conversation, and clears the screen. |
 | Scroll up, scroll down | Moves the reply by half a page. A picture that does not fit is cut off at the end of the page. Scroll down to see the full picture. The button is gray when there is no more to show. |
 | Undo, redo | Removes the last stroke, or puts it back. |
-| Clear | Removes all ink, in the box and on the reply. You cannot undo this. |
+| Clear | Removes the ink in the box. The ink on the reply stays. In the full-screen view, it removes all ink. You cannot undo this. |
 | Full screen | Changes the view. |
 | Send | Sends the message to Claude, and removes the ink. |
 

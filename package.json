@@ -48,7 +48,7 @@
     "@solidjs/universal": "2.0.6",
     "@solidrt/components": "0.0.99",
     "@solidrt/core": "0.0.99",
-    "remlink": "https://github.com/antoinevanwel/remlink/releases/download/v0.10.1/remlink-0.10.1.tgz",
+    "remlink": "https://github.com/antoinevanwel/remlink/releases/download/v0.11.0/remlink-0.11.0.tgz",
     "solid-js": "2.0.6"
   },
   "devDependencies": {

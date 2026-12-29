@@ -9,7 +9,7 @@
         "@solidjs/universal": "2.0.6",
         "@solidrt/components": "0.0.99",
         "@solidrt/core": "0.0.99",
-        "remlink": "https://github.com/antoinevanwel/remlink/releases/download/v0.10.1/remlink-0.10.1.tgz",
+        "remlink": "https://github.com/antoinevanwel/remlink/releases/download/v0.11.0/remlink-0.11.0.tgz",
         "solid-js": "2.0.6",
       },
       "devDependencies": {
@@ -351,7 +351,7 @@
 
     "raw-body": ["raw-body@3.0.2", "", { "dependencies": { "bytes": "~3.1.2", "http-errors": "~2.0.1", "iconv-lite": "~0.7.0", "unpipe": "~1.0.0" } }, "sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA=="],
 
-    "remlink": ["remlink@https://github.com/antoinevanwel/remlink/releases/download/v0.10.1/remlink-0.10.1.tgz", { "peerDependencies": { "@solidrt/core": ">=0.0.99 <0.1.0", "solid-js": "^2.0.6" }, "optionalPeers": ["@solidrt/core", "solid-js"] }, "sha512-gwKyES6Ww9f/s1HaK31XXXpsRQRlYS79aXeu00iWlsv0dCbY2jayA2mU6Tq4ZdBhdFaNUxrIvxmuCYmZ0pm0Xg=="],
+    "remlink": ["remlink@https://github.com/antoinevanwel/remlink/releases/download/v0.11.0/remlink-0.11.0.tgz", { "peerDependencies": { "@solidrt/core": ">=0.0.99 <0.1.0", "solid-js": "^2.0.6" }, "optionalPeers": ["@solidrt/core", "solid-js"] }, "sha512-0a8sN2VVzFvS/3TMcpK9//tIB+BrLs2RC/MyQcKjdqPTFhYHlHyiWUPwHKQqMW2D6SflpZs6hKF0aQheTC83ag=="],
 
     "require-from-string": ["require-from-string@2.0.2", "", {}, "sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw=="],
 

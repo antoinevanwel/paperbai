@@ -381,12 +381,46 @@ test("the eraser removes a mark, and the text under it comes back", async app =>
   expect(gray(680, LINE)).toBe(255)
 })
 
-test("clear removes the marks too, and a failed send keeps them for the next", async app => {
+test("clear empties the box, and the ink on the reply stays", async app => {
+  let { stroke, tap, sent, asked } = await replied(app, "Hello there.")
+  await stroke([300, 800], [700, 800])
+  await stroke([300, 1500], [700, 1500])
+  sent()
+  await tap("clear")
+  let box = sent().filter(i => inRect(i.rect, 500, 1500)).at(-1)!
+  expect((await grayOf(box))(500, 1500)).toBe(255)
+  await tap("undo") // the ink on the reply still has its undo
+  await tap("redo")
+  await tap("send")
+  expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
+  expect(pictures(asked[1].content)[0].gray(500, 800)).toBe(0)
+})
+
+test("clear removes all ink in the full view", async app => {
   let { stroke, tap, asked } = await replied(app, "Hello there.")
   await stroke([300, 800], [700, 800])
+  await tap("view")
+  await stroke([300, 1500], [700, 1500])
   await tap("clear")
   await tap("send")
   expect(asked.length).toBe(1)
+})
+
+test("clear leaves the ink of the full view that was made where the box is", async app => {
+  let { stroke, tap, asked } = await replied(app, "Hello there.")
+  await tap("view")
+  await stroke([300, 1500], [700, 1500])
+  await tap("view")
+  await stroke([300, 1600], [700, 1600])
+  await tap("clear")
+  await tap("send")
+  expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
+  expect(pictures(asked[1].content)[0].from).toEqual(MARKS.full)
+  expect(pictures(asked[1].content)[0].gray(500, 1500)).toBe(0)
+})
+
+test("a failed send keeps the marks for the next", async app => {
+  let { stroke, tap, asked } = await replied(app, "Hello there.")
   await stroke([300, 800], [700, 800])
   await tap("send")
   asked[1].fail(new Error("no network"))
