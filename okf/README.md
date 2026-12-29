@@ -9,7 +9,7 @@ the file with `git mv`. Only `upstream/` is different.
 | `bugs/` | The app does something wrong, and it is not fixed. |
 | `backlog/` | An open issue that is not a bug: a change that we want, or a question without an answer. |
 | `done/` | Fixed bugs and closed issues. They stay for their reasons. |
-| `upstream/` | Bugs in the projects that this app uses, such as SolidRT and remlink. |
+| `upstream/` | Bugs and missing functions in the projects that this app uses, such as SolidRT and remlink. |
 | `index.md` | The list of all files. A script makes it. Do not edit it. |
 
 ## Add a bug or an issue
@@ -48,7 +48,7 @@ An issue in `backlog/` has the problem, the options, and "Done when".
 
 ## Upstream
 
-A file in `upstream/` is about a bug in another project. The text is also the draft of
+A file in `upstream/` is about a bug or a missing function in another project. The text is also the draft of
 the report, so write it without the details of this app. Put the effect on this app
 in a section at the end.
 

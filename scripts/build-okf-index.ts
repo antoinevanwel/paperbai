@@ -19,7 +19,7 @@ const SECTIONS = [
   { dir: "bugs", title: "Bugs", about: "The app does something wrong, and it is not fixed." },
   { dir: "backlog", title: "Backlog", about: "Open issues that are not bugs." },
   { dir: "done", title: "Done", about: "Fixed bugs and closed issues." },
-  { dir: "upstream", title: "Upstream", about: "Bugs in the projects that this app uses. The status is that of the project." },
+  { dir: "upstream", title: "Upstream", about: "Bugs and missing functions in the projects that this app uses. The status is that of the project." },
 ]
 
 /** The fields that a directory needs besides title, description and created. */

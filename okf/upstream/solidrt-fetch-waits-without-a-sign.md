@@ -26,8 +26,8 @@ await fetch(url, { signal: abort.signal }) // AbortError, no sign of the 429
 
 - A line in the log of the dev client when a site is on hold, with the site and the
   time.
-- An option for one request that gives the 429 immediately, or the 429 as the
-  `cause` of the abort error.
+- An option for one request that gives the 429 immediately, for example
+  `retry: false`. Or the 429 as the `cause` of the abort error.
 
 ## What it does to the app
 

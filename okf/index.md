@@ -38,11 +38,26 @@ Fixed bugs and closed issues.
 
 ## Upstream
 
-Bugs in the projects that this app uses. The status is that of the project.
+Bugs and missing functions in the projects that this app uses. The status is that of the project.
 
+- **[clear(area) cannot select strokes](upstream/remlink-clear-cannot-select-strokes.md)** (unfiled, 2026-12-30)
+  clear() of remlink selects strokes by the place where the pen went down, so it
+  also removes strokes that now belong to other content.
 - **[Back at the root of the stack asks no blocker](upstream/router-back-at-the-root-asks-no-blocker.md)** (unfiled, 2026-12-30)
   With one entry on the stack, the router does not ask useBlocker on back, so
   the platform closes the app.
+- **[A binary import in a dependency gives a path](upstream/solidrt-binary-import-in-a-dependency.md)** (unfiled, 2026-12-30)
+  In a .ts module of a dependency, an import with type binary gives a string and
+  not the bytes, and the build shows no error.
 - **[An app cannot see that fetch waits after a 429](upstream/solidrt-fetch-waits-without-a-sign.md)** (unfiled, 2026-12-30)
   After a 429 with a short Retry-After, fetch of SolidRT waits and holds the
   site, and the app sees only a request without an answer.
+- **[The first tap of a test can miss its target](upstream/solidrt-first-tap-of-a-test-can-miss.md)** (unfiled, 2026-12-30)
+  The first event of app.tap makes the buttons smaller, so in a row of buttons
+  the target moves away from the point of the tap.
+- **[parseSvg drops the text of an SVG](upstream/solidrt-parse-svg-drops-text.md)** (unfiled, 2026-12-30)
+  parseSvg skips the text elements, so a diagram loses its labels, and an app
+  must find and place them itself.
+- **[The parse-svg example has designSize where SVG has viewBox](upstream/solidrt-parse-svg-example-has-no-viewbox.md)** (unfiled, 2026-12-30)
+  The SVG strings in an example of SolidRT have the attribute designSize, so a
+  copy of them has no viewBox.
