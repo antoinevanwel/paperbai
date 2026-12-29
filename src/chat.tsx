@@ -1,30 +1,24 @@
-// The chat app: the flow between the tablet and Claude, and the window with
-// the link's status, a copy of the tablet's screen, and the same buttons. The
-// tablet is the real interface: write in the box or on the last reply, or
-// anywhere in the full view, tap Send, and the reply comes back onto its screen
-// (docs/chat.md).
+// The chat: the flow between the tablet and Claude. It lives in the app's root
+// layout, so the conversation and the ink stay when the window shows another
+// page. The tablet is the real interface: write in the box or on the last
+// reply, or anywhere in the full view, tap Send, and the reply comes back onto
+// its screen (docs/chat.md).
 
-import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js"
-import { Button, SafeArea, Text, View } from "@solidrt/components"
+import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js"
 import { encodeImage } from "flux:image"
 import { isolate } from "flux:isolate"
-import { createPageCapture, createTabletInput, createTabletMirror, type Spawn } from "remlink/solidrt"
-import { LinkBar } from "./components/LinkBar"
-import { createNotice, errorText } from "./notice"
+import { createPageCapture, createTabletInput, createTabletMirror, type TabletLink } from "remlink/solidrt"
+import { errorText } from "./notice"
 import { PAGE_H, PAGE_W } from "./page"
-import { SetupPanel } from "./SetupPanel"
-import { createTablet } from "./tablet"
-import { PAGE_EDGE } from "./theme"
 import { inRect, union, type Rect } from "remlink/rect"
 import type { Chunk } from "remlink/strokes"
 import { BoxInk, ChatPage, MarkedReply } from "./ChatPage"
-import { createClaude, hasClaude, toBase64, type Claude, type ContentBlock, type ContextUsage } from "./claude.ts"
+import { toBase64, type Claude, type ContentBlock, type ContextUsage } from "./claude.ts"
 import { formatTokens } from "./format.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
 import { BOX, lastFilledPage, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, STANDARD_END, TARGETS, type ButtonId, type PageView } from "./layout.ts"
 import { erased, inBox, inkEnd, markArea, marksOf, type Mark } from "./marks.ts"
 import type * as PictureWorker from "./picture-worker.ts"
-import { SYSTEM_PROMPT } from "./prompt.ts"
 import { replyLayout, statusArea, writable, type Reply } from "./reply-layout.ts"
 
 const pictures = isolate<typeof PictureWorker>("picture-worker")
@@ -37,16 +31,17 @@ type Message = { content: ContentBlock[]; bytes: number }
 
 let sameList = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((v, i) => v === b[i])
 
-/** `spawn` and `claude` replace the tablet and Claude in tests. */
-export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
-  let tablet = createTablet({ spawn: props.spawn })
-  let { link } = tablet
-  let claude = props.claude ?? createClaude({ systemPrompt: SYSTEM_PROMPT, tools: ["WebSearch", "WebFetch"] })
+export type Chat = ReturnType<typeof createChat>
+
+/**
+ * Call it in a component body, and mount its `Captures`. `flash` shows a line
+ * of text in the window. The chat disposes `claude`.
+ */
+export function createChat({ link, claude, flash }: { link: TabletLink; claude: Claude; flash: (text: string) => void }) {
   let [reply, setReplySignal] = createSignal<Reply>({ kind: "empty" })
   /** The reply's first shown row; every new reply starts at the top. */
   let [scroll, setScroll] = createSignal(0)
   let [context, setContext] = createSignal<ContextUsage | null>(null)
-  let { notice, flash } = createNotice(4000)
   let [view, setViewSignal] = createSignal<PageView>("standard")
 
   let input = createTabletInput({
@@ -156,12 +151,9 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
   /** The last message, until Claude answers it: its ink is gone, so an empty box sends it again. */
   let unanswered: Message | null = null
 
-  onSettled(() => {
-    tablet.start()
-    return () => {
-      claude.dispose()
-      pictures.terminate()
-    }
+  onSettled(() => () => {
+    claude.dispose()
+    pictures.terminate()
   })
 
   function show(next: Reply) {
@@ -312,72 +304,55 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     }
   }
 
-  let page = (inWindow: boolean) => (
-    <ChatPage
-      view={view()}
-      reply={reply()}
-      marks={marks()}
-      chunks={boxInk()}
-      live={inWindow ? input.live() : null}
-      hover={inWindow ? input.hover() : null}
-      canUndo={input.canUndo()}
-      canRedo={input.canRedo()}
-      canScrollUp={canScroll(-1)}
-      canScrollDown={canScroll(1)}
-      context={context()}
-      scroll={scroll()}
-    />
-  )
-  let setupPanel = () => (
-    <SetupPanel
-      onSetUp={async (password, useWifi, onStep) => flash(await tablet.setUp(password, useWifi, onStep), 15_000)}
-      again={tablet.setup() === "again" ? { cancel: tablet.start, useAddress: tablet.useAddress } : undefined}
-      hasClaude={hasClaude()}
-    />
-  )
-  let tool = (label: string, id: ButtonId, disabled = () => false) => (
-    <Button variant="secondary" onPress={() => press(id)} disabled={disabled()}>
-      {label}
-    </Button>
-  )
+  /** The tablet's screen. In the window it also shows what the tablet draws itself: the stroke in progress, and the pen. */
+  function Page(props: { inWindow?: boolean }) {
+    return (
+      <ChatPage
+        view={view()}
+        reply={reply()}
+        marks={marks()}
+        chunks={boxInk()}
+        live={props.inWindow ? input.live() : null}
+        hover={props.inWindow ? input.hover() : null}
+        canUndo={input.canUndo()}
+        canRedo={input.canRedo()}
+        canScrollUp={canScroll(-1)}
+        canScrollDown={canScroll(1)}
+        context={context()}
+        scroll={scroll()}
+      />
+    )
+  }
 
-  return (
-    <SafeArea>
-      <mirror.Capture>{page(false)}</mirror.Capture>
-      <boxImage.Capture>
-        <BoxInk chunks={boxInk()} />
-      </boxImage.Capture>
-      <replyImage.Capture>
-        <view position="absolute" left={-MARKS[pageImage().view].x} top={-MARKS[pageImage().view].y} width={PAGE_W} height={PAGE_H}>
-          <d-rect color="#ffffff" />
-          <MarkedReply view={pageImage().view} reply={reply()} row={pageImage().row} marks={marks()} />
-        </view>
-      </replyImage.Capture>
-
-      <Show when={!tablet.setup()} fallback={setupPanel()}>
-        <View layout={{ flex: 1, padding: 16, gap: 12 }}>
-          <View layout={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <LinkBar tablet={tablet} />
-            {tool("Undo", "undo", () => !input.canUndo())}
-            {tool("Redo", "redo", () => !input.canRedo())}
-            {tool("New chat", "newChat")}
-            {tool("Clear", "clear")}
-            {tool("Up", "scrollUp", () => !canScroll(-1))}
-            {tool("Down", "scrollDown", () => !canScroll(1))}
-            <Button variant="secondary" onPress={() => press("view")}>
-              {view() === "standard" ? "Full screen" : "Show the box"}
-            </Button>
-            {tool("Send", "send", () => reply().kind === "thinking")}
-          </View>
-
-          <view flex={1} minHeight={0} designSize={[PAGE_W, PAGE_H]} label="page">
-            <d-rect x={-1} y={-1} w={PAGE_W + 2} h={PAGE_H + 2} color={PAGE_EDGE} />
-            {page(true)}
+  /** What the tablet and Claude get as images. It must stay mounted, and it shows nothing in the window. */
+  function Captures() {
+    return (
+      <>
+        <mirror.Capture>
+          <Page />
+        </mirror.Capture>
+        <boxImage.Capture>
+          <BoxInk chunks={boxInk()} />
+        </boxImage.Capture>
+        <replyImage.Capture>
+          <view position="absolute" left={-MARKS[pageImage().view].x} top={-MARKS[pageImage().view].y} width={PAGE_W} height={PAGE_H}>
+            <d-rect color="#ffffff" />
+            <MarkedReply view={pageImage().view} reply={reply()} row={pageImage().row} marks={marks()} />
           </view>
+        </replyImage.Capture>
+      </>
+    )
+  }
 
-          <Text color="textMuted">{notice() ?? " "}</Text>
-        </View>
-      </Show>
-    </SafeArea>
-  )
+  return {
+    Page,
+    Captures,
+    /** Does what a button on the tablet does. */
+    press,
+    view,
+    thinking: () => reply().kind === "thinking",
+    canUndo: input.canUndo,
+    canRedo: input.canRedo,
+    canScroll,
+  }
 }

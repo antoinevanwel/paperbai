@@ -3,11 +3,13 @@
 
 import { Show } from "solid-js"
 import { Button, Text, View } from "@solidrt/components"
+import { useNavigate } from "@solidrt/router"
 import { statusText, type Tablet } from "@/tablet"
 
 const DOT = { idle: "#b5b0a6", connecting: "#d9a13b", installing: "#d9a13b", connected: "#3d9a5b", error: "#c4493d" }
 
 export function LinkBar(props: { tablet: Tablet }) {
+  let navigate = useNavigate()
   let status = () => props.tablet.link.status()
   let idle = () => status().state === "idle"
   return (
@@ -18,7 +20,7 @@ export function LinkBar(props: { tablet: Tablet }) {
       </View>
       <view flex={1} />
       <Show when={status().state === "error"}>
-        <Button onPress={() => props.tablet.askSetup()}>Set up tablet</Button>
+        <Button onPress={() => navigate("/setup")}>Set up tablet</Button>
       </Show>
       <Button variant={idle() ? "primary" : "secondary"} onPress={() => (idle() ? props.tablet.start() : props.tablet.link.disconnect())}>
         {idle() ? "Connect" : "Disconnect"}

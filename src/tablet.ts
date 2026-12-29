@@ -25,10 +25,13 @@ const REMOTE = { pairTablet, installServer, findWifi }
 export type Tablet = ReturnType<typeof createTablet>
 
 /**
- * Call it in a component body. For tests, `spawn` replaces the tablet, which
- * then needs no setup, and `remote` replaces what remlink does over SSH.
+ * For tests: `spawn` replaces the tablet, which then needs no setup, and
+ * `remote` replaces what remlink does over SSH.
  */
-export function createTablet(options: { spawn?: Spawn; remote?: Partial<typeof REMOTE> } = {}) {
+export type TabletOptions = { spawn?: Spawn; remote?: Partial<typeof REMOTE> }
+
+/** Call it in a component body. */
+export function createTablet(options: TabletOptions = {}) {
   let remote = { ...REMOTE, ...options.remote }
   // Not a signal: connect() reads it at once, and a signal's write lands later.
   let settings: Settings = { useWifi: false, wifiAddress: null }
@@ -39,13 +42,12 @@ export function createTablet(options: { spawn?: Spawn; remote?: Partial<typeof R
   })
   // With the status as given: the signal has the new one only later.
   link.onStatus(s => void refreshAddress(s))
-  let [setup, setSetup] = createSignal<"first" | "again" | null>(null)
+  let [known, setKnown] = createSignal(false)
 
-  async function start() {
-    if (!options.spawn && !(await loadPairing())) return void setSetup("first")
-    setSetup(null)
-    settings = await loadSettings()
-    link.connect()
+  async function checkKnown() {
+    let found = options.spawn !== undefined || (await loadPairing()) !== null
+    setKnown(found)
+    return found
   }
 
   async function save(next: Settings) {
@@ -81,16 +83,21 @@ export function createTablet(options: { spawn?: Spawn; remote?: Partial<typeof R
 
   return {
     link,
-    /** Connects, or asks for the setup when the app does not know a tablet. */
-    start,
-    /** A signal: whether to show the setup, for the first tablet or once more. */
-    setup,
-    /** Shows the setup, for a tablet that is new or was reset. */
-    askSetup() {
-      link.disconnect()
-      setSetup("again")
+    /** A signal: whether the app was set up with a tablet. `start` and `stop` look for it. */
+    known,
+    /** Connects. Resolves to false when the app does not know a tablet: it then needs the setup. */
+    async start(): Promise<boolean> {
+      if (!(await checkKnown())) return false
+      settings = await loadSettings()
+      link.connect()
+      return true
     },
-    /** Pairs with the tablet on the USB cable, installs the server and connects. Resolves to what to tell the user. */
+    /** Disconnects, for the setup of a tablet. */
+    async stop() {
+      link.disconnect()
+      await checkKnown()
+    },
+    /** Pairs with the tablet on the USB cable, and installs the server. Resolves to what to tell the user. `start` then connects. */
     async setUp(password: string, useWifi: boolean, onStep: (text: string) => void): Promise<string> {
       onStep("Connecting to the tablet…")
       // With the pairing that the app has, the tablet gets no second key.
@@ -98,22 +105,18 @@ export function createTablet(options: { spawn?: Spawn; remote?: Partial<typeof R
       onStep("Installing on the tablet…")
       // The link would do this too, but here the setup shows it when it fails.
       await remote.installServer(USB_HOST, ssh)
-      let result = "The tablet is ready."
       if (useWifi) {
         onStep("Looking for the tablet on WiFi…")
-        result = await setUpWifi()
-      } else {
-        await save({ useWifi: false, wifiAddress: null })
+        return await setUpWifi()
       }
-      await start()
-      return result
+      await save({ useWifi: false, wifiAddress: null })
+      return "The tablet is ready."
     },
-    /** Connects to an address that the user typed. Throws when it cannot be one. */
+    /** Stores an address that the user typed, for the next `start`. Throws when it cannot be one. */
     async useAddress(text: string) {
       let address = parseAddress(text)
       if (!address) throw new Error("This is not an address. An address looks like 192.168.1.20.")
       await save({ useWifi: true, wifiAddress: address })
-      await start()
     },
   }
 }

@@ -9,6 +9,7 @@
         "@solidjs/universal": "2.0.6",
         "@solidrt/components": "0.0.99",
         "@solidrt/core": "0.0.99",
+        "@solidrt/router": "0.0.99",
         "remlink": "https://github.com/antoinevanwel/remlink/releases/download/v0.11.0/remlink-0.11.0.tgz",
         "solid-js": "2.0.6",
       },
@@ -116,6 +117,8 @@
     "@solidrt/linux-arm64-gnu": ["@solidrt/linux-arm64-gnu@0.0.99", "", { "os": "linux", "cpu": "arm64" }, "sha512-grLVCExtzOU79ZRyeSV/K2HmMbxrtBky2Csdji1aZyvwD5fvvGsc0Jb2Oq4sh4AXkSXAPg5Ixuz+DPwOndXIjg=="],
 
     "@solidrt/linux-x64-gnu": ["@solidrt/linux-x64-gnu@0.0.99", "", { "os": "linux", "cpu": "x64" }, "sha512-cF8uBcwayeVBMWnXJSLiUN4mwq7Mr4eegbUkL2qTtGBpz+uj27QJtC2g/zVoaNUW3hzSQTcu4kmv/vrquqOQwQ=="],
+
+    "@solidrt/router": ["@solidrt/router@0.0.99", "", { "peerDependencies": { "@solidjs/signals": "2.0.6", "@solidrt/core": "0.0.99" } }, "sha512-YBg9ikEOIn/oyDQl75viKeTkH2LPVmZZ1SaniSLc5fXMLJL1Iigxz/fgdQ2RLD0eU4a8JDFrRX4jQFOKDldCpw=="],
 
     "@solidrt/test": ["@solidrt/test@0.0.99", "", { "peerDependencies": { "@solidrt/core": "0.0.99" } }, "sha512-zoqVA4kAXz7hund3mh3V7d96kGksKGVXHynJZOb4Uxns11fUTWcHEE8CKn/nnNOkXvsBADuAjq8WwBqyyRrkmw=="],
 

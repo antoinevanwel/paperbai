@@ -2,9 +2,9 @@ import { test, expect } from "@solidrt/test"
 import { file } from "flux:fs"
 import type { InstallOptions, Pairing, PairOptions, Wifi, WifiOptions } from "remlink/solidrt"
 import { fakeServer } from "remlink/testing"
-import { ChatScreen } from "../src/ChatScreen"
+import { App } from "../src/app"
 import { loadPairing } from "../src/pairing.ts"
-import { SetupPanel } from "../src/SetupPanel"
+import { SetupPanel } from "../src/components/SetupPanel"
 import { createTablet, parseAddress, statusText, type Tablet } from "../src/tablet"
 import type { Claude } from "../src/claude.ts"
 
@@ -31,7 +31,7 @@ function fakeRemote(wifi: Wifi) {
   return { calls, pairings, remote }
 }
 
-test("the setup pairs, installs, finds WiFi and connects; a second one keeps the key", async app => {
+test("the setup pairs, installs and finds WiFi; a second one keeps the key", async app => {
   let fake = fakeServer()
   let { calls, pairings, remote } = fakeRemote({ address: "192.168.1.20" })
   let tablet!: Tablet
@@ -44,10 +44,11 @@ test("the setup pairs, installs, finds WiFi and connects; a second one keeps the
   expect(calls).toEqual(["pair", "install root@10.11.99.1", "turn on wifi"])
   expect([pairings[0].password, pairings[0].pairing]).toEqual(["secret", undefined])
   expect(await loadPairing()).toEqual(PAIRING)
+  await tablet.start()
   await app.until(() => tablet.link.isConnected())
   expect(fake.sessions.map(s => s.target.host)).toEqual(["root@192.168.1.20"])
 
-  tablet.askSetup()
+  await tablet.stop()
   await tablet.setUp("secret", false, () => {})
   expect(pairings[1].pairing).toEqual(PAIRING)
   expect(await file("settings.json").json()).toEqual({ useWifi: false, wifiAddress: null })
@@ -62,6 +63,7 @@ test("without WiFi the setup says why, and the app connects by USB", async app =
     return <view />
   })
   expect(await tablet.setUp("secret", true, () => {})).toBe("The tablet is ready, but only by USB. The tablet is not connected to WiFi.")
+  await tablet.start()
   await app.until(() => tablet.link.isConnected())
   expect(fake.sessions.map(s => s.target.host)).toEqual(["root@10.11.99.1"])
 })
@@ -150,7 +152,7 @@ const noClaude: Claude = { ask: () => new Promise(() => {}), newChat() {}, dispo
 
 test("a tablet that does not work can be set up again", async app => {
   let fake = fakeServer({ installed: false })
-  let root = await app.mount(() => <ChatScreen spawn={fake.spawn} claude={noClaude} />)
+  let root = await app.mount(() => <App spawn={fake.spawn} claude={noClaude} />)
   await app.until(() => root.findAll({ text: "Set up tablet" }).length > 0)
   await app.settle()
   expect(root.find({ text: /this app is not set up with a tablet/ }).visible).toBe(true)
@@ -168,4 +170,27 @@ test("a tablet that does not work can be set up again", async app => {
   let before = fake.sessions.length
   await app.tap(root.find({ text: "Cancel" }))
   await app.until(() => fake.sessions.length > before && root.findAll({ text: "Set up your tablet" }).length === 0)
+})
+
+test("the setup cannot be left while it runs, and then goes to the chat", async app => {
+  let fake = fakeServer()
+  let done!: () => void
+  let { remote } = fakeRemote({ address: null, reason: "no-wifi" })
+  let installServer = () => new Promise<void>(resolve => (done = resolve))
+  let root = await app.mount(() => <App spawn={fake.spawn} remote={{ ...remote, installServer }} claude={noClaude} />)
+  let onSetup = () => root.findAll({ text: "Set up your tablet" }).length > 0
+  await app.until(() => fake.sessions.length === 1)
+  await app.link("/setup")
+  await app.settle()
+  expect(root.find({ text: "Set up your tablet" }).visible).toBe(true)
+  await app.tap(root.find({ kind: "view", label: "password" }))
+  await app.type("secret")
+  await app.key("Enter")
+  await app.until(() => root.findAll({ text: "Installing on the tablet…" }).length > 0)
+  await app.back()
+  await app.settle()
+  expect([onSetup(), fake.sessions.length]).toEqual([true, 1])
+  done()
+  await app.until(() => !onSetup() && fake.sessions.length === 2)
+  expect(root.find({ text: /^The tablet is ready, but only by USB/ }).visible).toBe(true)
 })

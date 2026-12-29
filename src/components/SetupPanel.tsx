@@ -1,9 +1,9 @@
-// The first start: what to do with the tablet, and its password. The rest (the
+// The form of the setup: what to do with the tablet, and its password. The rest (the
 // key, the server) the app does itself. A LAYOUT component.
 
 import { createSignal, For, Show } from "solid-js"
 import { Button, Card, Checkbox, Text, TextInput, View } from "@solidrt/components"
-import { setupErrorText } from "./pairing.ts"
+import { setupErrorText } from "@/pairing.ts"
 
 const STEPS = [
   "Connect the reMarkable 2 to this computer with its USB cable, and wake it.",

@@ -122,15 +122,33 @@ A reply can contain:
   line with the reason. Wikimedia limits the downloads of original files, so the
   app gets the thumbnail of 1280 pixels instead.
 
+## The window
+
+The window on the computer has two pages. `src/app.tsx` has the routes.
+
+| Path | Page | When it opens |
+|---|---|---|
+| `/` | The status of the link, a copy of the screen of the tablet, and the buttons. | It connects to the tablet. If the app does not know a tablet, it goes to `/setup`. |
+| `/setup` | The setup of a tablet. | It disconnects from the tablet. |
+
+The layout around the pages holds the link and the conversation. Thus the
+conversation stays when the page changes. You cannot leave the setup while it
+runs. When it is complete, the app goes to `/`.
+
 ## Source files
 
 | File | Function |
 |---|---|
-| `ChatScreen.tsx` | The window, and the flow between the tablet and Claude. |
+| `index.tsx` | The window. |
+| `app.tsx` | The routes, and the layout around the pages. |
+| `state.ts` | What the pages share: the link, the chat, and the notice. |
+| `routes/chat.tsx`, `routes/setup.tsx` | The two pages. |
+| `chat.tsx` | The flow between the tablet and Claude. |
 | `ChatPage.tsx` | The screen of the tablet. |
 | `marks.ts` | The ink on the reply: its position, and the eraser. |
 | `layout.ts` | The geometry of the screen, and the pages of a long reply. |
-| `SetupPanel.tsx` | The window for the setup of a new tablet. |
+| `components/SetupPanel.tsx` | The form of the setup. |
+| `components/LinkBar.tsx` | The status of the link, and Connect. |
 | `tablet.ts` | The steps of the setup, the link, and `settings.json`. |
 | `pairing.ts` | The files with the key of the app and the key of the tablet. |
 | `claude.ts`, `prompt.ts` | The Claude process and its instructions. |

@@ -3,7 +3,7 @@ import { decodeImage, encodeImage } from "flux:image"
 import { serve } from "flux:http"
 import { inRect } from "remlink/rect"
 import { fakeServer } from "remlink/testing"
-import { ChatScreen } from "../src/ChatScreen"
+import { App } from "../src/app"
 import type { Answer, Claude, ContentBlock } from "../src/claude.ts"
 import { ACTION_BAR, BOX, BUTTONS, MARKS, PARTS, RESPONSE, STATUS, type ButtonId, type PageView } from "../src/layout.ts"
 import { statusArea } from "../src/reply-layout.ts"
@@ -26,7 +26,7 @@ function fakeClaude() {
 async function setup(app: TestApp) {
   let fake = fakeServer()
   let ai = fakeClaude()
-  let root = await app.mount(() => <ChatScreen spawn={fake.spawn} claude={ai.claude} />)
+  let root = await app.mount(() => <App spawn={fake.spawn} claude={ai.claude} />)
   await app.until(() => fake.sessions.length === 1 && images(fake.sessions[0]).length === 1)
   await app.settle()
   let session = fake.sessions[0]
@@ -673,4 +673,21 @@ test("a mark stays on its line when the view changes, and undo removes it there"
   await tap("undo")
   page = await grayOf(sent().filter(i => inRect(i.rect, 800, line)).at(-1)!)
   expect(page(800, line)).toBe(255)
+})
+
+test("the conversation stays when the window shows the setup, and back connects again", async app => {
+  let { root, fake } = await replied(app, "Hello there.")
+  let replies = () => root.findAll({ text: "Hello there." }).filter(n => n.visible).length
+  let before = replies()
+  await app.link("/setup")
+  await app.settle()
+  expect(root.find({ text: "Set up your tablet" }).visible).toBe(true)
+  expect(fake.sessions.length).toBe(1)
+  await app.back()
+  await app.until(() => fake.sessions.length === 2 && images(fake.sessions[1]).length > 0)
+  await app.settle()
+  expect(replies()).toBe(before)
+  let gray = await grayOf(images(fake.sessions[1])[0])
+  let line = Array.from({ length: 300 }, (_, i) => gray(RESPONSE.standard.x + i, LINE))
+  expect(line.some(g => g < 128)).toBe(true)
 })
