@@ -32,13 +32,16 @@ The gauge shows how much of the context window of Claude is in use.
 
 ## Updates of the tablet
 
-- The app sends only the part that changed: the reply, the history icons, the
-  gauge, or an area in the box.
-- `src/push-queue.ts` sends the parts one by one. If two parts went as one
-  image, that image could cover the box.
-- A part in the box waits until the pen lifts. If not, the image would remove
-  the stroke that the tablet draws at that time.
-- After each connection, the mirror of remlink sends the full page.
+The mirror of remlink sends the images.
+
+- The app asks only for the part that changed: the reply, the history icons, the
+  gauge, or the area of the ink that changed.
+- The mirror sends parts that are far apart one by one.
+- A part where the pen writes waits until the pen lifts. If not, the image would
+  remove the stroke that the tablet draws at that time.
+- After each connection, the mirror sends the full page.
+- If an update fails, the window shows the error. The mirror sends that part
+  again with the next update.
 
 ## Claude
 
@@ -61,10 +64,7 @@ A reply can contain:
 |---|---|
 | `ChatScreen.tsx` | The window, and the flow between the tablet and Claude. |
 | `ChatPage.tsx` | The screen of the tablet. |
-| `chat-input.ts` | Ink and taps from the pen and the fingers. |
-| `ink-history.ts` | The strokes, with undo and redo. |
-| `push-queue.ts` | The order of the updates. |
-| `capture.tsx` | The image of the box for Claude. |
+| `layout.ts` | The geometry of the screen, and the pages of a long reply. |
 | `SetupPanel.tsx`, `pairing.ts` | The setup of a new tablet: the key of the app, and the server. |
 | `wifi.ts` | The WiFi address of the tablet, and SSH over WiFi. |
 | `tablet.ts` | The link, `settings.json`, and the update of the server. |

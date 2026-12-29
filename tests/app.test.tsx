@@ -1,11 +1,12 @@
 import { test, expect, type TestApp } from "@solidrt/test"
 import { decodeImage, encodeImage } from "flux:image"
 import { serve } from "flux:http"
+import { inRect } from "remlink/rect"
 import { fakeServer } from "remlink/testing"
 import { ChatScreen } from "../src/ChatScreen"
 import type { Answer, Claude, ContentBlock } from "../src/claude.ts"
-import { BOX, BUTTONS, INK_AREA, overlaps, PARTS, RESPONSE, type ButtonId } from "../src/layout.ts"
-import { grayOf, images } from "./tablet"
+import { BOX, BUTTONS, PARTS, RESPONSE, type ButtonId } from "../src/layout.ts"
+import { grayOf, images, overlaps } from "./tablet"
 
 /** A Claude that answers when the test says so. */
 function fakeClaude() {
@@ -60,9 +61,15 @@ test("without settings the app connects by USB", async app => {
 })
 
 test("the tablet gets the page, and makes ink only in the box", async app => {
-  let { session } = await setup(app)
+  let { session, center } = await setup(app)
   let area = session.received.filter(f => f.type === "setInk").at(-1)
-  expect(area).toEqual({ type: "setInk", on: true, area: INK_AREA })
+  if (area?.type !== "setInk") throw new Error("no ink area")
+  expect(area.on).toBe(true)
+  let inks = (x: number, y: number) => area.area.some(r => inRect(r, x, y))
+  expect(inks(BOX.x + 300, BOX.y + 300)).toBe(true)
+  expect(inks(BOX.x + 300, BOX.y - 10)).toBe(false)
+  expect(inks(...center("send"))).toBe(false)
+  expect(inks(...center("undo"))).toBe(false)
   let gray = await grayOf(images(session)[0])
   expect(gray(BOX.x + 300, BOX.y)).toBe(0) // the outline
   expect(gray(BOX.x + 300, BOX.y + 300)).toBe(255)
@@ -135,8 +142,8 @@ test("clear waits for the stroke that the tablet is drawing", async app => {
   expect(sent().filter(i => overlaps(i.rect, BOX))).toEqual([])
   await up(500, 1600)
   let [box] = sent().filter(i => overlaps(i.rect, BOX))
-  expect(box.rect).toEqual(PARTS.box)
-  expect((await grayOf(box))(500, 1400)).toBe(255)
+  let gray = await grayOf(box)
+  expect(gray(500, 1400)).toBe(255)
 })
 
 test("a stroke outside the box is no ink, and nothing written is not sent", async app => {

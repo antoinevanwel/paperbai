@@ -7,8 +7,7 @@ import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-j
 import { Button, SafeArea, Text, View } from "@solidrt/components"
 import { encodeImage } from "flux:image"
 import { isolate } from "flux:isolate"
-import { createTabletMirror, type Spawn } from "remlink/solidrt"
-import { createPageCapture } from "./capture"
+import { createPageCapture, createTabletInput, createTabletMirror, type Spawn } from "remlink/solidrt"
 import { LinkBar } from "./components/LinkBar"
 import { createNotice, errorText } from "./notice"
 import { PAGE_H, PAGE_W } from "./page"
@@ -16,14 +15,12 @@ import { setupErrorText } from "./pairing.ts"
 import { SetupPanel } from "./SetupPanel"
 import { createTablet } from "./tablet"
 import { PAGE_EDGE } from "./theme"
-import { createChatInput } from "./chat-input.ts"
 import { BoxInk, ChatPage } from "./ChatPage"
 import { createClaude, hasClaude, toBase64, type Claude, type ContextUsage } from "./claude.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
-import { BOX, overlaps, pageEnd, PARTS, RESPONSE, scrollTarget, targets, type ButtonId } from "./layout.ts"
+import { BOX, pageEnd, PARTS, RESPONSE, scrollTarget, targets, type ButtonId } from "./layout.ts"
 import type * as PictureWorker from "./picture-worker.ts"
 import { SYSTEM_PROMPT } from "./prompt.ts"
-import { createPushQueue } from "./push-queue.ts"
 import { replyLayout, type Reply } from "./reply-layout.ts"
 
 const pictures = isolate<typeof PictureWorker>("picture-worker")
@@ -46,21 +43,31 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     return pageEnd(rows, 0, RESPONSE.h) < rows.length
   })
 
-  let mirror = createTabletMirror({ link, width: PAGE_W, height: PAGE_H })
-  let boxImage = createPageCapture(() => ({ width: BOX.w, height: BOX.h }))
-  let queue = createPushQueue(
-    part => {
-      mirror.requestPush(part)
-      return mirror.idle()
+  let input = createTabletInput({
+    link,
+    width: PAGE_W,
+    height: PAGE_H,
+    targets: () => targets(scrolls()),
+    inkArea: [BOX],
+    onTap: press,
+  })
+  let mirror = createTabletMirror({
+    link,
+    width: PAGE_W,
+    height: PAGE_H,
+    ink: input, // a push keeps clear of the stroke in progress
+    onError(e) {
+      console.error(`[tablet] push failed: ${e.message}`)
+      flash(`The tablet does not show the last change: ${e.message}`)
     },
-    part => input.isWriting() && overlaps(part, BOX),
-  )
-  let input = createChatInput({ link, targets: () => targets(scrolls()), onTap: press, onStrokeEnd: queue.resume })
+  })
+  /** The box's ink alone: the image for Claude. */
+  let boxImage = createPageCapture({ width: BOX.w, height: BOX.h })
 
   // Undo and redo turn gray or black with the first stroke, too: the tablet
   // draws the stroke, but not the icons.
-  let history = createMemo(() => `${input.ink().canUndo} ${input.ink().canRedo}`)
-  createEffect(history, () => void queue.push(PARTS.history), { defer: true })
+  let history = createMemo(() => `${input.canUndo()} ${input.canRedo()}`)
+  createEffect(history, () => mirror.requestPush(PARTS.history), { defer: true })
 
   let asking = false
   /** Counts the conversations, so that a reply to an old one is dropped. */
@@ -80,22 +87,18 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     setScroll(0)
     // The old reply's pictures go once the page has stopped drawing them (the write lands on the next flush).
     if (old !== next) setTimeout(() => freeImages(old), 0)
-    queue.push(PARTS.reply)
+    mirror.requestPush(PARTS.reply)
   }
 
   function press(id: ButtonId) {
     if (id === "send") send()
-    else if (id === "clear") clear()
-    else if (id === "undo") pushInk(input.undo())
-    else if (id === "redo") pushInk(input.redo())
+    else if (id === "clear") mirror.requestPush(input.clear())
+    else if (id === "undo") mirror.requestPush(input.undo())
+    else if (id === "redo") mirror.requestPush(input.redo())
     else if (id === "newChat") newChat()
     else if (id === "scrollUp") scrollBy(-1)
     else if (id === "scrollDown") scrollBy(1)
     else if (id === "exit") link.disconnect() // the tablet's own UI comes back
-  }
-
-  function pushInk(area: ReturnType<typeof input.undo>) {
-    if (area) queue.push(area)
   }
 
   /** Pages the reply by a screen, keeping one line of context. */
@@ -103,12 +106,7 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     let next = scrollTarget(scroll(), dir, replyLayout(reply()).rows, RESPONSE.h)
     if (next === scroll()) return
     setScroll(next)
-    queue.push(PARTS.reply)
-  }
-
-  function clear() {
-    input.clear()
-    queue.push(PARTS.box)
+    mirror.requestPush(PARTS.reply)
   }
 
   /** Forgets the conversation (Claude starts fresh on the next send) and empties the screen. */
@@ -118,13 +116,13 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     claude.newChat()
     show({ kind: "empty" })
     setContext(null)
-    queue.push(PARTS.gauge)
-    clear()
+    mirror.requestPush(PARTS.gauge)
+    mirror.requestPush(input.clear())
   }
 
   async function send() {
     if (asking) return
-    if (input.isEmpty()) return flash("Nothing written yet")
+    if (!input.finished().length) return flash("Nothing written yet")
     asking = true
     let id = chatId
     let current = () => id === chatId
@@ -151,7 +149,7 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
       }
       show({ kind: "text", text, images })
       setContext(answer.context)
-      queue.push(PARTS.gauge)
+      mirror.requestPush(PARTS.gauge)
       flash(`Reply in ${((performance.now() - t0) / 1000).toFixed(1)} s (${Math.round(png.length / 1024)} KB image)`)
     } catch (e) {
       if (current()) show({ kind: "error", text: errorText(e) })
@@ -172,11 +170,11 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
   let page = (inWindow: boolean) => (
     <ChatPage
       reply={reply()}
-      chunks={input.ink().chunks}
+      chunks={input.finished()}
       live={inWindow ? input.live() : null}
       hover={inWindow ? input.hover() : null}
-      canUndo={input.ink().canUndo}
-      canRedo={input.ink().canRedo}
+      canUndo={input.canUndo()}
+      canRedo={input.canRedo()}
       context={context()}
       scroll={scroll()}
     />
@@ -198,15 +196,15 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     <SafeArea>
       <mirror.Capture>{page(false)}</mirror.Capture>
       <boxImage.Capture>
-        <BoxInk chunks={input.ink().chunks} />
+        <BoxInk chunks={input.finished()} />
       </boxImage.Capture>
 
       <Show when={!tablet.setup()} fallback={setupPanel()}>
         <View layout={{ flex: 1, padding: 16, gap: 12 }}>
           <View layout={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <LinkBar tablet={tablet} onUpdate={updateTablet} />
-            {tool("Undo", "undo", () => !input.ink().canUndo)}
-            {tool("Redo", "redo", () => !input.ink().canRedo)}
+            {tool("Undo", "undo", () => !input.canUndo())}
+            {tool("Redo", "redo", () => !input.canRedo())}
             {tool("New chat", "newChat")}
             {tool("Clear", "clear")}
             {tool("Up", "scrollUp", () => !scrolls())}

@@ -1,7 +1,7 @@
 // The chat screen's geometry, in the tablet's portrait pixels (what the pen
 // reports and what goes to the tablet). Pure, shared by the page and the input.
 
-import { grow, subtract, union, type Rect } from "remlink/rect"
+import { union, type Rect } from "remlink/rect"
 import type { Target } from "remlink/targets"
 import { PAGE_H, PAGE_W } from "./page.ts"
 
@@ -111,22 +111,10 @@ export function targets(scrolls: boolean): Target<ButtonId>[] {
   return ids.map(id => ({ id, rect: BUTTONS[id] }))
 }
 
-/**
- * Where the pen makes ink: the box without Send. The margin of 1 is
- * inkAreaWithout's: the server rounds the pen's position, and a tap must leave
- * no mark.
- */
-export const INK_AREA: Rect[] = subtract(BOX, [grow(BUTTONS.send, 1)])
-
-/** The parts of the page that change together. Each goes to the tablet by itself. */
+/** The parts of the page that change together, for the mirror's requestPush. The ink gives its own areas. */
 export const PARTS = {
   /** The reply with its scroll buttons: all above the box and its outline. */
   reply: { x: 0, y: 0, w: PAGE_W, h: BOX.y - 8 },
   history: union(BUTTONS.undo, BUTTONS.redo)!,
   gauge: GAUGE,
-  box: { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h },
 } satisfies Record<string, Rect>
-
-export function overlaps(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-}
