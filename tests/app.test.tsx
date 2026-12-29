@@ -69,6 +69,7 @@ test("the tablet gets the page, and makes ink only in the box", async app => {
   expect(inks(BOX.x + 300, BOX.y + 300)).toBe(true)
   expect(inks(BOX.x + 300, BOX.y - 10)).toBe(false)
   expect(inks(...center("send"))).toBe(false)
+  expect(inks(...center("clear"))).toBe(false)
   expect(inks(...center("undo"))).toBe(false)
   let gray = await grayOf(images(session)[0])
   expect(gray(BOX.x + 300, BOX.y)).toBe(0) // the outline
@@ -99,6 +100,7 @@ test("written and sent, the box goes to Claude and the reply comes back to the t
   expect(root.findAll({ text: "Hello there." }).some(n => n.visible)).toBe(true)
   let pushed = sent()
   expect(pushed.map(i => i.rect)).toEqual([PARTS.reply, PARTS.gauge])
+  expect(root.findAll({ text: /context 2\.3K of 200K tokens/ }).length).toBe(1)
   let gray = await grayOf(pushed[0])
   let dark = 0
   for (let y = RESPONSE.y; y < RESPONSE.y + 60; y++) for (let x = RESPONSE.x; x < RESPONSE.x + 300; x++) if (gray(x, y) < 128) dark++

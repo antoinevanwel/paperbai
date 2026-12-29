@@ -16,6 +16,7 @@ import { createTablet } from "./tablet"
 import { PAGE_EDGE } from "./theme"
 import { BoxInk, ChatPage } from "./ChatPage"
 import { createClaude, hasClaude, toBase64, type Claude, type ContextUsage } from "./claude.ts"
+import { formatTokens } from "./format.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
 import { BOX, pageEnd, PARTS, RESPONSE, scrollTarget, targets, type ButtonId } from "./layout.ts"
 import type * as PictureWorker from "./picture-worker.ts"
@@ -159,7 +160,9 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
       show({ kind: "text", text, images })
       setContext(answer.context)
       mirror.requestPush(PARTS.gauge)
-      flash(`Reply in ${((performance.now() - t0) / 1000).toFixed(1)} s (${Math.round(png.length / 1024)} KB image)`)
+      let seconds = ((performance.now() - t0) / 1000).toFixed(1)
+      let tokens = answer.context ? `, context ${formatTokens(answer.context.used)} of ${formatTokens(answer.context.window)} tokens` : ""
+      flash(`Reply in ${seconds} s (${Math.round(png.length / 1024)} KB image${tokens})`)
     } catch (e) {
       if (current()) show({ kind: "error", text: errorText(e) })
     } finally {

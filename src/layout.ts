@@ -8,8 +8,9 @@ import { PAGE_H, PAGE_W } from "./page.ts"
 const MARGIN = 72
 
 /**
- * The bottom band: a column of controls on the left (undo, redo, clear, new
- * chat, the context gauge, top to bottom) and the rounded input box beside it.
+ * The bottom band: a column of controls on the left (undo, redo, new chat, the
+ * context gauge, top to bottom) and the rounded input box beside it, with clear
+ * and send in its right corners.
  * The response area is above the band.
  */
 const EDGE = 40
@@ -28,7 +29,7 @@ const EXIT: Rect = { x: PAGE_W - EDGE - SIDE, y: EDGE, w: SIDE, h: SIDE }
 /** The reply text, kept clear of the exit button on its right. */
 export const RESPONSE = { x: MARGIN, y: MARGIN, w: EXIT.x - 16 - MARGIN, h: BOX.y - 60 - MARGIN }
 
-const SLOTS = 5
+const SLOTS = 4
 
 /** One of the side column's equal slots, top to bottom. */
 function sideSlot(i: number): Rect {
@@ -37,12 +38,16 @@ function sideSlot(i: number): Rect {
 }
 
 /** The context gauge: a display, not a button. */
-export const GAUGE = sideSlot(4)
+export const GAUGE = sideSlot(3)
 
 /** Send sits in the box's bottom-right corner. */
 const BUTTON = SIDE
 const BUTTON_PAD = 24
 const BUTTON_Y = BOX.y + BOX.h - BUTTON_PAD - BUTTON
+
+/** Clear sits in the box's top-right corner, centered above Send. It is smaller, to leave room to write. */
+const CLEAR = 88
+const CLEAR_PAD = BUTTON_PAD + (BUTTON - CLEAR) / 2
 
 /** Scroll up and down: stacked at the bottom of the right column, beside the reply's last lines. */
 const SCROLL_DOWN: Rect = { x: EXIT.x, y: RESPONSE.y + RESPONSE.h - SIDE, w: SIDE, h: SIDE }
@@ -51,8 +56,8 @@ const SCROLL_UP: Rect = { ...SCROLL_DOWN, y: SCROLL_DOWN.y - SIDE - SIDE_GAP }
 export const BUTTONS: Record<ButtonId, Rect> = {
   undo: sideSlot(0),
   redo: sideSlot(1),
-  clear: sideSlot(2),
-  newChat: sideSlot(3),
+  clear: { x: BOX.x + BOX.w - CLEAR_PAD - CLEAR, y: BOX.y + CLEAR_PAD, w: CLEAR, h: CLEAR },
+  newChat: sideSlot(2),
   exit: EXIT,
   scrollUp: SCROLL_UP,
   scrollDown: SCROLL_DOWN,

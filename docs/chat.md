@@ -11,8 +11,8 @@ The screen is 1404 x 1872 pixels, in portrait. `src/layout.ts` has the geometry.
 |---|---|
 | Top | The reply. The exit icon is at the right. |
 | Right of the reply | Scroll up and scroll down, only if the reply is longer than the page. |
-| Bottom left | Undo, redo, clear, new chat, and the context gauge. |
-| Bottom | The box to write in, with Send in its corner. |
+| Bottom left | Undo, redo, new chat, and the context gauge. |
+| Bottom | The box to write in. Clear is in its top right corner, and Send in its bottom right corner. |
 
 The pen makes ink only in the box. The pen and a finger can tap the buttons.
 The hand that holds the pen does nothing.
@@ -31,7 +31,9 @@ The hand that holds the pen does nothing.
 If Claude gives an error, the app keeps the message. Tap Send with an empty box to
 send it again. If you write a new message, or tap Clear, the app drops the old one.
 
-The gauge shows how much of the context window of Claude is in use.
+The gauge is a ring. It shows how much of the context window of Claude is in use.
+It appears with the first reply. The window on the computer shows the number of
+tokens after each reply.
 
 ## Updates of the tablet
 

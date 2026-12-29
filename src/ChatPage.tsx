@@ -11,7 +11,6 @@ import { Strokes } from "remlink/solidrt"
 import type { Chunk, Hover } from "remlink/strokes"
 import { PAGE_H, PAGE_W } from "./page"
 import type { ContextUsage } from "./claude.ts"
-import { formatTokens } from "./format.ts"
 import { BOX, BUTTONS, GAUGE, pageEnd, RESPONSE, rowsHeight } from "./layout.ts"
 import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, type Block, type Reply } from "./reply-layout.ts"
 
@@ -37,7 +36,8 @@ export function ChatPage(props: ChatPageProps) {
   let first = () => Math.min(props.scroll, Math.max(0, layout().rows.length - 1))
   let end = () => pageEnd(layout().rows, first(), RESPONSE.h)
   let scrolls = () => pageEnd(layout().rows, 0, RESPONSE.h) < layout().rows.length
-  let sendFace = grow(BUTTONS.send, 1)
+  /** The buttons in the box, where the tablet draws no ink. */
+  let boxButtons = [grow(BUTTONS.send, 1), grow(BUTTONS.clear, 1)]
   return (
     <>
       <d-rect x={0} y={0} w={PAGE_W} h={PAGE_H} color="#ffffff" />
@@ -61,11 +61,11 @@ export function ChatPage(props: ChatPageProps) {
         <ChevronIcon rect={BUTTONS.scrollDown} up={false} color={end() < layout().rows.length ? INK : DIMMED} />
       </Show>
 
-      {/* The ink, kept to where the tablet draws it: in the box, and not on Send. */}
+      {/* The ink, kept to where the tablet draws it: in the box, and not on its buttons. */}
       <view position="absolute" left={BOX.x} top={BOX.y} width={BOX.w} height={BOX.h} overflow="hidden">
         <d-view x={-BOX.x} y={-BOX.y}>
           <Strokes chunks={props.chunks} live={props.live} hover={props.hover} />
-          <d-rect x={sendFace.x} y={sendFace.y} w={sendFace.w} h={sendFace.h} color="#ffffff" />
+          <For each={boxButtons}>{r => <d-rect x={r.x} y={r.y} w={r.w} h={r.h} color="#ffffff" />}</For>
         </d-view>
       </view>
       <d-rect x={BOX.x} y={BOX.y} w={BOX.w} h={BOX.h} radius={BOX.radius} drawStyle="stroke" strokeWidth={4} color={INK} />
@@ -76,7 +76,7 @@ export function ChatPage(props: ChatPageProps) {
       <ClearIcon rect={BUTTONS.clear} />
       <NewChatIcon rect={BUTTONS.newChat} />
       <ExitIcon rect={BUTTONS.exit} />
-      <ContextGauge rect={GAUGE} context={props.context} />
+      <Show when={props.context}>{context => <ContextGauge rect={GAUGE} context={context()} />}</Show>
     </>
   )
 }
@@ -158,19 +158,14 @@ export function BoxInk(props: { chunks: Chunk[] }) {
   )
 }
 
-/** A trash can, centered in the button. */
+/** An X: empty the box it is in. */
 function ClearIcon(props: { rect: Rect }) {
   let d = () => {
     let cx = props.rect.x + props.rect.w / 2
     let cy = props.rect.y + props.rect.h / 2
-    return [
-      `M ${cx - 34} ${cy - 24} L ${cx + 34} ${cy - 24}`, // lid
-      `M ${cx - 12} ${cy - 24} L ${cx - 12} ${cy - 36} L ${cx + 12} ${cy - 36} L ${cx + 12} ${cy - 24}`, // handle
-      `M ${cx - 25} ${cy - 24} L ${cx - 21} ${cy + 36} L ${cx + 21} ${cy + 36} L ${cx + 25} ${cy - 24}`, // body
-      `M ${cx - 8} ${cy - 10} L ${cx - 7} ${cy + 22} M ${cx + 8} ${cy - 10} L ${cx + 7} ${cy + 22}`, // ribs
-    ].join(" ")
+    return `M ${cx - 20} ${cy - 20} L ${cx + 20} ${cy + 20} M ${cx + 20} ${cy - 20} L ${cx - 20} ${cy + 20}`
   }
-  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color="#000000" />
+  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" color={INK} />
 }
 
 /** A U-turn arrow pointing left (undo), or right when mirrored (redo). */
@@ -202,45 +197,34 @@ function ExitIcon(props: { rect: Rect }) {
   return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color={INK} />
 }
 
-/** A speech bubble with a plus: start a new conversation. */
+/** A page with a folded corner and a plus: start a new conversation. */
 function NewChatIcon(props: { rect: Rect }) {
-  let c = () => ({ x: props.rect.x + props.rect.w / 2, y: props.rect.y + props.rect.h / 2 - 6 })
-  let tail = () => `M ${c().x - 22} ${c().y + 26} L ${c().x - 30} ${c().y + 44} L ${c().x - 4} ${c().y + 26}`
-  let plus = () => `M ${c().x} ${c().y - 16} L ${c().x} ${c().y + 10} M ${c().x - 13} ${c().y - 3} L ${c().x + 13} ${c().y - 3}`
-  return (
-    <>
-      <d-rect x={c().x - 40} y={c().y - 34} w={80} h={60} radius={18} drawStyle="stroke" strokeWidth={7} color={INK} />
-      <d-path d={tail()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color={INK} />
-      <d-path d={plus()} drawStyle="stroke" strokeWidth={7} strokeCap="round" color={INK} />
-    </>
-  )
+  let d = () => {
+    let p = (x: number, y: number) => `${props.rect.x + props.rect.w / 2 + x} ${props.rect.y + props.rect.h / 2 + y}`
+    return [
+      `M ${p(8, -36)} L ${p(-18, -36)} Q ${p(-26, -36)} ${p(-26, -28)} L ${p(-26, 28)} Q ${p(-26, 36)} ${p(-18, 36)}`, // top and left
+      `L ${p(18, 36)} Q ${p(26, 36)} ${p(26, 28)} L ${p(26, -18)} Z`, // bottom, right, and the cut corner
+      `M ${p(8, -36)} L ${p(8, -18)} L ${p(26, -18)}`, // the fold
+      `M ${p(0, -6)} L ${p(0, 22)} M ${p(-14, 8)} L ${p(14, 8)}`, // the plus
+    ].join(" ")
+  }
+  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color={INK} />
 }
 
-/** A ring filled by the share of the context window in use, with the token count inside. */
-function ContextGauge(props: { rect: Rect; context: ContextUsage | null }) {
-  const R = 46
+/** A ring filled by the share of the context window in use. */
+function ContextGauge(props: { rect: Rect; context: ContextUsage }) {
+  const R = 32
   let cx = () => props.rect.x + props.rect.w / 2
   let cy = () => props.rect.y + props.rect.h / 2
-  let share = () => {
-    let c = props.context
-    return c ? Math.min(1, c.used / c.window) : 0
-  }
   let arc = () => {
-    let f = share()
-    if (f <= 0) return ""
-    if (f >= 0.9999) return `M ${cx()} ${cy() - R} A ${R} ${R} 0 1 1 ${cx() - 0.01} ${cy() - R}`
-    let a = 2 * Math.PI * Math.max(f, 0.02)
-    let ex = cx() + R * Math.sin(a)
-    let ey = cy() - R * Math.cos(a)
-    return `M ${cx()} ${cy() - R} A ${R} ${R} 0 ${a > Math.PI ? 1 : 0} 1 ${ex} ${ey}`
+    // At least a dot, and never the full turn, which an arc cannot draw.
+    let a = 2 * Math.PI * Math.min(0.9999, Math.max(0.02, props.context.used / props.context.window))
+    return `M ${cx()} ${cy() - R} A ${R} ${R} 0 ${a > Math.PI ? 1 : 0} 1 ${cx() + R * Math.sin(a)} ${cy() - R * Math.cos(a)}`
   }
   return (
     <>
-      <d-oval x={cx() - R} y={cy() - R} w={2 * R} h={2 * R} drawStyle="stroke" strokeWidth={8} color="#d0d0d0" />
-      <Show when={arc()}>{d => <d-path d={d()} drawStyle="stroke" strokeWidth={8} strokeCap="round" color={INK} />}</Show>
-      <d-text anchorX="middle" x={cx()} y={cy() - 16} fontFamily="sans" fontSize={26} fontWeight={600} color={INK}>
-        {formatTokens(props.context?.used ?? 0)}
-      </d-text>
+      <d-oval x={cx() - R} y={cy() - R} w={2 * R} h={2 * R} drawStyle="stroke" strokeWidth={3} color={DIMMED} />
+      <d-path d={arc()} drawStyle="stroke" strokeWidth={7} strokeCap="round" color={INK} />
     </>
   )
 }
