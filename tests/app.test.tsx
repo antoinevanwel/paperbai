@@ -105,6 +105,20 @@ test("written and sent, the box goes to Claude and the reply comes back to the t
   expect(dark > 100).toBe(true)
 })
 
+test("send clears the box on the tablet", async app => {
+  let { root, stroke, tap, sent, asked } = await setup(app)
+  await stroke([300, 1400], [700, 1400])
+  sent()
+  await tap("send")
+  let box = sent().filter(i => overlaps(i.rect, { x: 300, y: 1400, w: 400, h: 1 })).at(-1)!
+  expect((await grayOf(box))(500, 1400)).toBe(255)
+  asked[0].answer(answer("Hello."))
+  await app.settle()
+  await tap("send")
+  expect(asked.length).toBe(1)
+  expect(root.find({ text: "Nothing written yet" }).visible).toBe(true)
+})
+
 test("a reply that comes while the user writes does not touch the box", async app => {
   let { stroke, tap, down, up, sent, asked } = await setup(app)
   await stroke([300, 1400], [700, 1400])
@@ -182,7 +196,7 @@ test("a new chat drops the reply that is still on its way", async app => {
   expect(asked.length).toBe(1)
 })
 
-test("an error of Claude shows, and the next send works", async app => {
+test("an error of Claude shows, and the next send sends the message again", async app => {
   let { root, stroke, tap, asked } = await setup(app)
   await stroke([300, 1400], [700, 1400])
   await tap("send")
@@ -191,6 +205,18 @@ test("an error of Claude shows, and the next send works", async app => {
   expect(root.findAll({ text: "Something went wrong: claude not found on PATH" }).some(n => n.visible)).toBe(true)
   await tap("send")
   expect(asked.length).toBe(2)
+  expect(asked[1].content).toEqual(asked[0].content)
+})
+
+test("clear drops a message that failed", async app => {
+  let { stroke, tap, asked } = await setup(app)
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  asked[0].fail(new Error("claude not found on PATH"))
+  await app.settle()
+  await tap("clear")
+  await tap("send")
+  expect(asked.length).toBe(1)
 })
 
 test("exit hands the tablet back", async app => {

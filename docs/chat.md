@@ -21,12 +21,15 @@ The hand that holds the pen does nothing.
 
 | Button | Function |
 |---|---|
-| Send | Sends an image of the box to Claude. The ink stays. |
+| Send | Sends an image of the box to Claude, and clears the box. |
 | Clear | Removes the ink. |
 | Undo, redo | Removes the last stroke, or puts it back. |
 | New chat | Starts a new conversation, and clears the screen. |
 | Scroll up, scroll down | Moves the reply by one page. One line stays for context. |
 | Exit | Disconnects. The UI of the tablet comes back. |
+
+If Claude gives an error, the app keeps the message. Tap Send with an empty box to
+send it again. If you write a new message, or tap Clear, the app drops the old one.
 
 The gauge shows how much of the context window of Claude is in use.
 

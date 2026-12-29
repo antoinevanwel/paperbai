@@ -71,6 +71,8 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
   let asking = false
   /** Counts the conversations, so that a reply to an old one is dropped. */
   let chatId = 0
+  /** The last message, until Claude answers it: its ink is gone, so an empty box sends it again. */
+  let unanswered: Uint8Array | null = null
 
   onSettled(() => {
     tablet.start()
@@ -91,7 +93,7 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
 
   function press(id: ButtonId) {
     if (id === "send") send()
-    else if (id === "clear") mirror.requestPush(input.clear())
+    else if (id === "clear") clear()
     else if (id === "undo") mirror.requestPush(input.undo())
     else if (id === "redo") mirror.requestPush(input.redo())
     else if (id === "newChat") newChat()
@@ -108,6 +110,12 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     mirror.requestPush(PARTS.reply)
   }
 
+  /** Empties the box, and drops a message that failed. */
+  function clear() {
+    unanswered = null
+    mirror.requestPush(input.clear())
+  }
+
   /** Forgets the conversation (Claude starts fresh on the next send) and empties the screen. */
   function newChat() {
     chatId++
@@ -116,20 +124,21 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     show({ kind: "empty" })
     setContext(null)
     mirror.requestPush(PARTS.gauge)
-    mirror.requestPush(input.clear())
+    clear()
   }
 
   async function send() {
     if (asking) return
-    if (!input.finished().length) return flash("Nothing written yet")
+    let written = input.finished().length > 0
+    if (!written && !unanswered) return flash("Nothing written yet")
     asking = true
     let id = chatId
     let current = () => id === chatId
     try {
-      // The message stays in the box after sending (only the trash clears it),
-      // so a later send includes it again unless it was cleared.
-      let png = encodeImage(await boxImage.capture())
+      let png = written || !unanswered ? encodeImage(await boxImage.capture()) : unanswered
       if (!current()) return
+      if (written) clear()
+      unanswered = png
       show({ kind: "thinking" })
       let t0 = performance.now()
       let answer = await claude.ask([{ type: "image", source: { type: "base64", media_type: "image/png", data: toBase64(png) } }], tool => {
@@ -138,6 +147,7 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
         if (current() && label && !(r.kind === "thinking" && r.label === label)) show({ kind: "thinking", label })
       })
       if (!current()) return
+      unanswered = null
       let text = answer.text.trim()
       let urls = imageUrls(text)
       let images = undefined
