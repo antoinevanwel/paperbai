@@ -142,13 +142,13 @@ runs. When it is complete, the app goes to `/`.
 | `index.tsx` | The window. |
 | `app.tsx` | The routes, and the layout around the pages. |
 | `state.ts` | What the pages share: the link, the chat, and the notice. |
-| `routes/chat.tsx`, `routes/setup.tsx` | The two pages. |
+| `routes/chat-page.tsx`, `routes/setup-page.tsx` | The two pages. |
 | `chat.tsx` | The flow between the tablet and Claude. |
-| `ChatPage.tsx` | The screen of the tablet. |
-| `marks.ts` | The ink on the reply: its position, and the eraser. |
+| `components/tablet-page.tsx` | The screen of the tablet. |
+| `marks.ts` | The ink: on the reply or in the box, its position, and the eraser. |
 | `layout.ts` | The geometry of the screen, and the pages of a long reply. |
-| `components/SetupPanel.tsx` | The form of the setup. |
-| `components/LinkBar.tsx` | The status of the link, and Connect. |
+| `components/setup-panel.tsx` | The form of the setup. |
+| `components/link-bar.tsx` | The status of the link, and Connect. |
 | `tablet.ts` | The steps of the setup, the link, and `settings.json`. |
 | `pairing.ts` | The files with the key of the app and the key of the tablet. |
 | `claude.ts`, `prompt.ts` | The Claude process and its instructions. |

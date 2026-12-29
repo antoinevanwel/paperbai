@@ -1,14 +1,14 @@
-import { test, expect } from "@solidrt/test"
+import { test, expect, type TestApp } from "@solidrt/test"
+import { requestBack } from "@solidrt/core"
 import { file } from "flux:fs"
-import type { InstallOptions, Pairing, PairOptions, Wifi, WifiOptions } from "remlink/solidrt"
+import type { InstallOptions, PairOptions, Wifi, WifiOptions } from "remlink/solidrt"
 import { fakeServer } from "remlink/testing"
 import { App } from "../src/app"
-import { loadPairing } from "../src/pairing.ts"
-import { SetupPanel } from "../src/components/SetupPanel"
-import { createTablet, parseAddress, statusText, type Tablet } from "../src/tablet"
+import { loadPairing, storePairing } from "../src/pairing.ts"
+import { SetupPanel } from "../src/components/setup-panel"
+import { createTablet, parseAddress, statusText, type Tablet } from "../src/tablet.ts"
 import type { Claude } from "../src/claude.ts"
-
-const PAIRING: Pairing = { privateKey: "the key", hostKey: { type: "ssh-ed25519", fingerprint: "SHA256:abc" } }
+import { PAIRING } from "./tablet.ts"
 
 /** What remlink does over SSH, without a tablet. `calls` has the steps in order. */
 function fakeRemote(wifi: Wifi) {
@@ -69,6 +69,7 @@ test("without WiFi the setup says why, and the app connects by USB", async app =
 })
 
 test("a tablet without the server of this version gets it at the connection", async app => {
+  await storePairing(PAIRING)
   let options = { installed: false }
   let fake = fakeServer(options)
   let done!: () => void
@@ -93,6 +94,7 @@ test("an address can be typed with root@, but not with spaces or a port", () => 
 })
 
 test("WiFi comes before USB, and a connection by USB brings a new address", async app => {
+  await storePairing(PAIRING)
   await file("settings.json").write(JSON.stringify({ useWifi: true, wifiAddress: "192.168.1.20" }))
   let fake = fakeServer({ reachable: host => host !== "root@192.168.1.20" })
   let tablet!: Tablet
@@ -111,8 +113,23 @@ test("WiFi comes before USB, and a connection by USB brings a new address", asyn
   expect(hosts().at(-1)).toBe("root@192.168.1.30")
 })
 
+test("a stop during the start leaves the tablet disconnected", async app => {
+  await storePairing(PAIRING)
+  let fake = fakeServer()
+  let tablet!: Tablet
+  await app.mount(() => {
+    tablet = createTablet({ spawn: fake.spawn })
+    return <view />
+  })
+  let started = tablet.start()
+  await tablet.stop()
+  await started
+  await app.settle()
+  expect([tablet.link.status().state, fake.sessions.length]).toEqual(["idle", 0])
+})
+
 test("on the first start the app asks for the setup, and connects to nothing", async app => {
-  let root = await app.load(() => import("@/index.tsx"))
+  let root = await app.load(() => import("../src/index"))
   await app.settle()
   expect(root.find({ text: "Set up your tablet" }).visible).toBe(true)
   expect(root.findAll({ text: "Cancel" }).length).toBe(0)
@@ -151,11 +168,13 @@ test("the setup shows its steps, then what went wrong, and can be tried again", 
 const noClaude: Claude = { ask: () => new Promise(() => {}), newChat() {}, dispose() {} }
 
 test("a tablet that does not work can be set up again", async app => {
+  await storePairing(PAIRING)
   let fake = fakeServer({ installed: false })
-  let root = await app.mount(() => <App spawn={fake.spawn} claude={noClaude} />)
+  let remote = { installServer: () => Promise.reject(new Error("no space on the tablet")) }
+  let root = await app.mount(() => <App spawn={fake.spawn} remote={remote} claude={noClaude} />)
   await app.until(() => root.findAll({ text: "Set up tablet" }).length > 0)
   await app.settle()
-  expect(root.find({ text: /this app is not set up with a tablet/ }).visible).toBe(true)
+  expect(root.find({ text: /no space on the tablet/ }).visible).toBe(true)
   // The first event of a mouse makes the buttons smaller, and they move.
   await app.input([{ type: "pointer", action: "move", x: 0, y: 0 }])
   await app.settle()
@@ -172,25 +191,47 @@ test("a tablet that does not work can be set up again", async app => {
   await app.until(() => fake.sessions.length > before && root.findAll({ text: "Set up your tablet" }).length === 0)
 })
 
-test("the setup cannot be left while it runs, and then goes to the chat", async app => {
+/** The app with a setup that waits in the installation until `done`. */
+async function inSetup(app: TestApp) {
   let fake = fakeServer()
   let done!: () => void
   let { remote } = fakeRemote({ address: null, reason: "no-wifi" })
   let installServer = () => new Promise<void>(resolve => (done = resolve))
   let root = await app.mount(() => <App spawn={fake.spawn} remote={{ ...remote, installServer }} claude={noClaude} />)
   let onSetup = () => root.findAll({ text: "Set up your tablet" }).length > 0
+  let install = async () => {
+    await app.until(onSetup)
+    await app.settle()
+    await app.tap(root.find({ kind: "view", label: "password" }))
+    await app.type("secret")
+    await app.key("Enter")
+    await app.until(() => root.findAll({ text: "Installing on the tablet…" }).length > 0)
+  }
+  return { fake, root, onSetup, install, done: () => done() }
+}
+
+test("the first start goes from the setup to the chat, and back does not close the app in between", async app => {
+  let { fake, root, onSetup, install, done } = await inSetup(app)
+  await install()
+  // True: a handler took it. If not, back closes the app here.
+  expect(requestBack()).toBe(true)
+  await app.settle()
+  expect([onSetup(), fake.sessions.length]).toEqual([true, 0])
+  done()
+  await app.until(() => !onSetup() && fake.sessions.length === 1)
+  expect(root.find({ text: /^The tablet is ready, but only by USB/ }).visible).toBe(true)
+})
+
+test("a second setup cannot be left while it runs", async app => {
+  await storePairing(PAIRING)
+  let { fake, onSetup, install, done } = await inSetup(app)
   await app.until(() => fake.sessions.length === 1)
   await app.link("/setup")
-  await app.settle()
-  expect(root.find({ text: "Set up your tablet" }).visible).toBe(true)
-  await app.tap(root.find({ kind: "view", label: "password" }))
-  await app.type("secret")
-  await app.key("Enter")
-  await app.until(() => root.findAll({ text: "Installing on the tablet…" }).length > 0)
+  await install()
   await app.back()
+  await app.link("/")
   await app.settle()
   expect([onSetup(), fake.sessions.length]).toEqual([true, 1])
   done()
   await app.until(() => !onSetup() && fake.sessions.length === 2)
-  expect(root.find({ text: /^The tablet is ready, but only by USB/ }).visible).toBe(true)
 })

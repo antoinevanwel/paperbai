@@ -4,7 +4,7 @@
 import { Show } from "solid-js"
 import { Button, Text, View } from "@solidrt/components"
 import { useNavigate } from "@solidrt/router"
-import { statusText, type Tablet } from "@/tablet"
+import { statusText, type Tablet } from "@/tablet.ts"
 
 const DOT = { idle: "#b5b0a6", connecting: "#d9a13b", installing: "#d9a13b", connected: "#3d9a5b", error: "#c4493d" }
 

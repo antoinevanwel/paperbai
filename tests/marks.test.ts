@@ -1,7 +1,7 @@
 import { test, expect } from "flux:test"
 import type { Chunk } from "remlink/strokes"
 import { BOX, lastPage, MARKS as AREAS, pageRows, RESPONSE, rowsHeight, scrollTarget, STANDARD_END, type Row } from "../src/layout.ts"
-import { erased, inBox, inkEnd, marksOf, type Mark } from "../src/marks.ts"
+import { createInkSorter, erased, inBox, inkEnd, marksOf, type InkPage, type Mark } from "../src/marks.ts"
 
 const MARKS = AREAS.standard
 
@@ -49,6 +49,72 @@ test("the eraser leaves the lines it does not touch", () => {
 test("ink in the box is told from ink on the reply", () => {
   expect(inBox(pen(300, BOX.y + 100, 400, BOX.y + 100))).toBe(true)
   expect(inBox(pen(300, 500, 400, 500))).toBe(false)
+})
+
+let page = (reply: object, more: Partial<InkPage> = {}): InkPage => ({ reply, view: "standard", writable: true, row: 0, top: 0, ...more })
+/** One stroke in the box, and one on the reply. */
+let boxed = pen(300, BOX.y + 100, 400, BOX.y + 100)
+let onReply = pen(300, 500, 400, 500)
+
+test("ink goes to the box or to the reply, and stays on its lines when the reply is paged", () => {
+  let sort = createInkSorter()
+  let reply = {}
+  let first = sort([boxed, onReply], page(reply))
+  expect(first.box).toEqual([boxed, onReply])
+  expect(round(first.marks)).toEqual([onReply.points])
+  // The same ink after paging, with a new stroke at the same place on the screen.
+  let again = pen(...onReply.points)
+  let paged = sort([boxed, onReply, again], page(reply, { row: 10, top: 430 }))
+  expect(round(paged.marks)).toEqual([onReply.points, [300, 930, 400, 930]])
+  expect(paged.marks.map(m => m.row)).toEqual([0, 10])
+})
+
+test("ink on a reply is gone with the reply, and the ink in the box stays", () => {
+  let sort = createInkSorter()
+  sort([boxed, onReply], page({}))
+  let next = sort([boxed, onReply], page({}))
+  expect(next.marks).toEqual([])
+  expect(next.box.includes(boxed)).toBe(true)
+})
+
+test("the full view takes the ink out of the box, and it stays on the page after that", () => {
+  let sort = createInkSorter()
+  let reply = {}
+  sort([boxed], page(reply))
+  let full = sort([boxed], page(reply, { view: "full", row: 2, top: 86 }))
+  let moved = [[300, BOX.y + 186, 400, BOX.y + 186]]
+  expect([round(full.marks), full.box]).toEqual([moved, []])
+  let back = sort([boxed], page(reply))
+  expect([round(back.marks), back.box]).toEqual([moved, []])
+})
+
+test("ink that crosses the edge of the box is whole on the page of the full view", () => {
+  let sort = createInkSorter()
+  let reply = {}
+  let bottom = MARKS.y + MARKS.h
+  let crossing = pen(300, bottom - 50, 300, BOX.y + 50)
+  sort([crossing], page(reply))
+  expect(round(sort([crossing], page(reply, { view: "full" })).marks)).toEqual([
+    [300, bottom - 50, 300, bottom],
+    [300, BOX.y, 300, BOX.y + 50],
+  ])
+})
+
+test("ink in the box waits while Claude thinks, and goes to the reply that comes", () => {
+  let sort = createInkSorter()
+  sort([boxed], page({}))
+  let thinking = sort([boxed], page({}, { view: "full", writable: false }))
+  expect([thinking.marks, thinking.box]).toEqual([[], [boxed]])
+  let answered = sort([boxed], page({}, { view: "full" }))
+  expect([round(answered.marks), answered.box]).toEqual([[boxed.points], []])
+})
+
+test("ink that undo took away and redo brings back has its old place", () => {
+  let sort = createInkSorter()
+  let reply = {}
+  sort([onReply], page(reply))
+  expect(sort([], page(reply, { row: 10, top: 430 })).marks).toEqual([])
+  expect(round(sort([onReply], page(reply, { row: 10, top: 430 })).marks)).toEqual([onReply.points])
 })
 
 let lines = (n: number): Row[] => Array.from({ length: n }, () => ({ h: 43 }))

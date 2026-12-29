@@ -2,7 +2,7 @@
 import { render } from "@solidrt/core"
 import { theme, Window } from "@solidrt/components"
 import { App } from "./app"
-import { applyTheme } from "./theme"
+import { applyTheme } from "./theme.ts"
 
 applyTheme()
 

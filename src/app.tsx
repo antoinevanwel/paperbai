@@ -7,8 +7,8 @@ import { createChat } from "./chat"
 import { createClaude, type Claude } from "./claude.ts"
 import { createNotice } from "./notice.ts"
 import { SYSTEM_PROMPT } from "./prompt.ts"
-import { ChatRoute } from "./routes/chat"
-import { SetupRoute } from "./routes/setup"
+import { ChatPage } from "./routes/chat-page"
+import { SetupPage } from "./routes/setup-page"
 import { AppContext } from "./state.ts"
 import { createTablet, type TabletOptions } from "./tablet.ts"
 
@@ -19,8 +19,8 @@ export function App(props: AppProps) {
   return (
     <Router initial="/">
       <Route path="/" component={() => <Layout spawn={props.spawn} remote={props.remote} claude={props.claude} />}>
-        <Route path="/" component={ChatRoute} />
-        <Route path="/setup" component={SetupRoute} />
+        <Route path="/" component={ChatPage} />
+        <Route path="/setup" component={SetupPage} />
       </Route>
     </Router>
   )

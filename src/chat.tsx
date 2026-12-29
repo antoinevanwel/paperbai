@@ -8,20 +8,18 @@ import { createEffect, createMemo, createSignal, onSettled, untrack } from "soli
 import { encodeImage } from "flux:image"
 import { isolate } from "flux:isolate"
 import { createPageCapture, createTabletInput, createTabletMirror, type TabletLink } from "remlink/solidrt"
-import { errorText } from "./notice"
-import { PAGE_H, PAGE_W } from "./page"
+import { errorText } from "./notice.ts"
+import { PAGE_H, PAGE_W } from "./page.ts"
 import { inRect, union, type Rect } from "remlink/rect"
 import type { Chunk } from "remlink/strokes"
-import { BoxInk, ChatPage, MarkedReply } from "./ChatPage"
+import { BoxInk, MarkedReply, TabletPage } from "./components/tablet-page"
 import { toBase64, type Claude, type ContentBlock, type ContextUsage } from "./claude.ts"
 import { formatTokens } from "./format.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
 import { BOX, lastFilledPage, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, STANDARD_END, TARGETS, type ButtonId, type PageView } from "./layout.ts"
-import { erased, inBox, inkEnd, markArea, marksOf, type Mark } from "./marks.ts"
+import { createInkSorter, erased, inBox, inkEnd, markArea } from "./marks.ts"
 import type * as PictureWorker from "./picture-worker.ts"
 import { replyLayout, statusArea, writable, type Reply } from "./reply-layout.ts"
-
-const pictures = isolate<typeof PictureWorker>("picture-worker")
 
 /** What the tablet says while Claude uses a tool. */
 const TOOL_LABELS: Record<string, string> = { WebSearch: "Searching the web…", WebFetch: "Reading a web page…" }
@@ -38,6 +36,7 @@ export type Chat = ReturnType<typeof createChat>
  * of text in the window. The chat disposes `claude`.
  */
 export function createChat({ link, claude, flash }: { link: TabletLink; claude: Claude; flash: (text: string) => void }) {
+  let pictures = isolate<typeof PictureWorker>("picture-worker")
   let [reply, setReplySignal] = createSignal<Reply>({ kind: "empty" })
   /** The reply's first shown row; every new reply starts at the top. */
   let [scroll, setScroll] = createSignal(0)
@@ -72,35 +71,16 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
   let topOf = (row: number) => rowsHeight(replyLayout(untrack(reply)).rows, 0, row)
   /** From y on the screen to y on the reply, when the page starts at `row`. */
   let shift = (row: number, on: PageView) => topOf(row) - RESPONSE[on].y
-  /**
-   * What each chunk is on the reply it was made on: it stays there when the
-   * reply is paged. `box`: it was made with the box, and can have ink in it.
-   */
-  let made = new WeakMap<Chunk, { reply: Reply; marks: Mark[]; box: boolean }>()
+  let sortInk = createInkSorter()
   let ink = createMemo(() => {
-    let now = reply()
-    let shown = view()
-    let canMark = writable(now, shown)
     let row = untrack(scroll)
-    let marks: Mark[] = []
-    let box: Chunk[] = []
-    for (let chunk of input.finished()) {
-      let on = made.get(chunk)
-      if (!on) {
-        on = { reply: now, marks: canMark ? marksOf(chunk, MARKS[shown], row, shift(row, shown)) : [], box: shown === "standard" }
-        made.set(chunk, on)
-      }
-      // The full view has no box: its ink goes to the page, at the same place on
-      // the screen. While Claude thinks it stays, and goes to the reply that comes.
-      if (on.box && shown === "full" && canMark) {
-        on.marks = [...(on.reply === now ? on.marks : []), ...marksOf(chunk, BOX, row, shift(row, shown))]
-        on.reply = now
-        on.box = false
-      }
-      if (on.reply === now) marks.push(...on.marks)
-      if (on.box) box.push(chunk)
-    }
-    return { marks, box }
+    return sortInk(input.finished(), {
+      reply: reply(),
+      view: view(),
+      writable: writable(reply(), view()),
+      row,
+      top: shift(row, view()),
+    })
   })
   // Ink in the box changes nothing on the reply, and the other way around.
   let strokes = createMemo(() => ink().marks, { equals: sameList })
@@ -307,7 +287,7 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
   /** The tablet's screen. In the window it also shows what the tablet draws itself: the stroke in progress, and the pen. */
   function Page(props: { inWindow?: boolean }) {
     return (
-      <ChatPage
+      <TabletPage
         view={view()}
         reply={reply()}
         marks={marks()}

@@ -7,7 +7,7 @@
 
 import { grow, inRect, union, type Rect } from "remlink/rect"
 import { inkBox, type Chunk } from "remlink/strokes"
-import { BOX } from "./layout.ts"
+import { BOX, MARKS, type PageView } from "./layout.ts"
 
 /** A line on the reply, and the first row of the page it was made on. */
 export type Mark = Chunk & { row: number }
@@ -23,6 +23,51 @@ export function marksOf(chunk: Chunk, on: Rect, row: number, top: number): Mark[
     let span = meet(between(x0, x1, area.x, area.x + area.w), between(y0, y1, area.y, area.y + area.h))
     return span ? [span] : []
   }).map(points => ({ ...chunk, points: points.map((v, i) => (i % 2 ? v + top : v)), row }))
+}
+
+/** What the tablet shows when ink is made, or looked at again. */
+export type InkPage = {
+  /** The reply on the page. It is only compared: ink belongs to the reply that it was made on. */
+  reply: object
+  view: PageView
+  /** Whether the pen can write on the page, next to the box. */
+  writable: boolean
+  /** The first row that the page shows. */
+  row: number
+  /** What to add to y of the screen to get y on the reply. */
+  top: number
+}
+
+/**
+ * Tells the ink on the reply from the ink in the box. The function that it
+ * returns remembers where it put each chunk, so call it with all the chunks each
+ * time that they or the page change. A chunk stays at its place on its reply when
+ * the reply is paged, and it is gone when another reply comes.
+ */
+export function createInkSorter(): (chunks: Chunk[], page: InkPage) => { marks: Mark[]; box: Chunk[] } {
+  /** `box`: the chunk was made with the box, and can have ink in it. */
+  let places = new WeakMap<Chunk, { reply: object; marks: Mark[]; box: boolean }>()
+  return (chunks, { reply, view, writable, row, top }) => {
+    let marks: Mark[] = []
+    let box: Chunk[] = []
+    for (let chunk of chunks) {
+      let place = places.get(chunk)
+      if (!place) {
+        place = { reply, marks: writable ? marksOf(chunk, MARKS[view], row, top) : [], box: view === "standard" }
+        places.set(chunk, place)
+      }
+      // The full view has no box: its ink goes to the page, at the same place on
+      // the screen. While Claude thinks it stays, and goes to the reply that comes.
+      if (place.box && view === "full" && writable) {
+        place.marks = [...(place.reply === reply ? place.marks : []), ...marksOf(chunk, BOX, row, top)]
+        place.reply = reply
+        place.box = false
+      }
+      if (place.reply === reply) marks.push(...place.marks)
+      if (place.box) box.push(chunk)
+    }
+    return { marks, box }
+  }
 }
 
 /** The pen's lines that are left after the eraser's, in drawing order. */

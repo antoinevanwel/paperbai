@@ -1,6 +1,6 @@
 import { test, expect } from "@solidrt/test"
 import { createTexture, type TextureId } from "@solidrt/core/gpu"
-import { ChatPage } from "../src/ChatPage"
+import { TabletPage } from "../src/components/tablet-page"
 import { RESPONSE, scrollTarget } from "../src/layout.ts"
 import { PAGE_H, PAGE_W } from "../src/page.ts"
 import { FIGURE_MAX_H, replyLayout, type Reply } from "../src/reply-layout.ts"
@@ -21,7 +21,7 @@ const REPLY: Reply = {
 function Page(props: { reply: Reply; scroll: number }) {
   return (
     <view label="page" width={PAGE_W / 2} height={PAGE_H / 2} designSize={[PAGE_W, PAGE_H]}>
-      <ChatPage
+      <TabletPage
         view="standard"
         reply={props.reply}
         marks={[]}

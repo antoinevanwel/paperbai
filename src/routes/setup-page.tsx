@@ -2,17 +2,23 @@
 // page disconnects when it opens. The chat page connects again.
 
 import { onSettled, useContext } from "solid-js"
+import { onBack } from "@solidrt/core"
 import { useBlocker, useNavigate } from "@solidrt/router"
 import { hasClaude } from "@/claude.ts"
-import { SetupPanel } from "@/components/SetupPanel"
+import { SetupPanel } from "@/components/setup-panel"
 import { AppContext } from "@/state.ts"
 
-export function SetupRoute() {
+export function SetupPage() {
   let { tablet, flash } = useContext(AppContext)
   let navigate = useNavigate()
-  // Not a signal: the blocker reads it at once, and a signal's write lands later.
+  // Not a signal: the guards read it at once, and a signal's write lands later.
   let busy = false
   useBlocker(() => !busy)
+  // When this is the only page of the stack, the router does not ask the
+  // blocker, and back closes the app (okf/upstream/router-back-at-the-root-asks-no-blocker.md).
+  onBack(e => {
+    if (busy) e.preventDefault()
+  })
   let toChat = () => void navigate("/", { reset: true })
 
   onSettled(() => void tablet.stop())

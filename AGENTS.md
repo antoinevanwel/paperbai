@@ -6,6 +6,24 @@ whole file before writing or editing code here - it is short on purpose. The
 depth lives in the topic files listed under "Read before you", one of which you
 should open whenever the work matches its trigger.
 
+## This app
+
+`docs/chat.md` tells how the app works, and has a table of the source files.
+
+- The route tree is in `src/app.tsx`, not in `src/index.tsx` as the notes of the
+  router say. Keep it there: the tests mount `<App>` with a fake tablet and a fake
+  Claude, and use the real routes.
+- What must stay when the page changes (the link, the conversation) belongs to the
+  layout in `src/app.tsx`. The pages get it from the context in `src/state.ts`.
+- `src/components/` has what draws, `src/routes/` has the pages, and `src/` has the
+  state, the flow and the logic.
+- File names are in lowercase with hyphens, also for a component: `LinkBar` is in
+  `link-bar.tsx`. A page has the name of its path and `-page`: `SetupPage` for
+  `/setup` is in `routes/setup-page.tsx`. The page of `/` is `ChatPage`.
+- Import with `./` in the same folder of `src/`, or from `src/` into its folders. Use
+  `@/` from a folder of `src/`, and `../src/` from the tests. Write the extension
+  `.ts`, but not `.tsx`.
+
 ## Levels: core, and extensions on top
 
 - @solidrt/core is the low-level foundation: host intrinsics (`<window>`,
@@ -54,6 +72,8 @@ that matches the work; do not work from memory of what a web framework does.
   feedback) -> node_modules/@solidrt/core/agents/haptics.md
 - build a screen from widgets, or theme it ->
   node_modules/@solidrt/components/AGENTS.md and its examples/
+- add or change a page, a link to a page, or the back step ->
+  node_modules/@solidrt/router/AGENTS.md
 - persist data (a settings file, a database, anything that must survive a
   restart) -> node_modules/@solidrt/flux-types/modules/fs.d.ts and
   sqlite.d.ts (`flux:fs`, `flux:sqlite`; a relative path is the app's own

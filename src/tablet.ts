@@ -24,10 +24,7 @@ const REMOTE = { pairTablet, installServer, findWifi }
 
 export type Tablet = ReturnType<typeof createTablet>
 
-/**
- * For tests: `spawn` replaces the tablet, which then needs no setup, and
- * `remote` replaces what remlink does over SSH.
- */
+/** For tests: `spawn` replaces the tablet, and `remote` what remlink does over SSH. */
 export type TabletOptions = { spawn?: Spawn; remote?: Partial<typeof REMOTE> }
 
 /** Call it in a component body. */
@@ -44,8 +41,11 @@ export function createTablet(options: TabletOptions = {}) {
   link.onStatus(s => void refreshAddress(s))
   let [known, setKnown] = createSignal(false)
 
+  /** Counts the calls of start and stop: a start that still reads its files does not connect after a later stop. */
+  let calls = 0
+
   async function checkKnown() {
-    let found = options.spawn !== undefined || (await loadPairing()) !== null
+    let found = (await loadPairing()) !== null
     setKnown(found)
     return found
   }
@@ -87,13 +87,17 @@ export function createTablet(options: TabletOptions = {}) {
     known,
     /** Connects. Resolves to false when the app does not know a tablet: it then needs the setup. */
     async start(): Promise<boolean> {
+      let call = ++calls
       if (!(await checkKnown())) return false
-      settings = await loadSettings()
+      let stored = await loadSettings()
+      if (call !== calls) return true
+      settings = stored
       link.connect()
       return true
     },
     /** Disconnects, for the setup of a tablet. */
     async stop() {
+      calls++
       link.disconnect()
       await checkKnown()
     },

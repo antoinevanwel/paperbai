@@ -11,17 +11,17 @@ import { createMemo, For, Show } from "solid-js"
 import type { Rect } from "remlink/rect"
 import { Strokes } from "remlink/solidrt"
 import type { Chunk, Hover } from "remlink/strokes"
-import { PAGE_H, PAGE_W } from "./page"
-import type { ContextUsage } from "./claude.ts"
-import { ACTION_BAR, ACTION_BAR_LINE, BOX, BUTTONS, GAUGE, MARKS, RESPONSE, rowsHeight, shownHeight, STATUS, type PageView } from "./layout.ts"
-import type { Mark } from "./marks.ts"
-import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, statusFont, statusLine, writable, type Block, type Reply } from "./reply-layout.ts"
+import { PAGE_H, PAGE_W } from "@/page.ts"
+import type { ContextUsage } from "@/claude.ts"
+import { ACTION_BAR, ACTION_BAR_LINE, BOX, BUTTONS, GAUGE, MARKS, RESPONSE, rowsHeight, shownHeight, STATUS, type PageView } from "@/layout.ts"
+import type { Mark } from "@/marks.ts"
+import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, statusFont, statusLine, writable, type Block, type Reply } from "@/reply-layout.ts"
 
 const INK = "#000000"
 const DIMMED = "#b4b4b4"
 const HINT = "#8a8a8a"
 
-export type ChatPageProps = {
+export type TabletPageProps = {
   view: PageView
   reply: Reply
   /** The ink on the reply. */
@@ -40,7 +40,7 @@ export type ChatPageProps = {
   scroll: number
 }
 
-export function ChatPage(props: ChatPageProps) {
+export function TabletPage(props: TabletPageProps) {
   let marking = () => writable(props.reply, props.view)
   let boxed = () => props.view === "standard"
   let bar = () => ACTION_BAR[props.view]

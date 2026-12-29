@@ -4,11 +4,12 @@ import { serve } from "flux:http"
 import { inRect } from "remlink/rect"
 import { fakeServer } from "remlink/testing"
 import { App } from "../src/app"
+import { storePairing } from "../src/pairing.ts"
 import type { Answer, Claude, ContentBlock } from "../src/claude.ts"
 import { ACTION_BAR, BOX, BUTTONS, MARKS, PARTS, RESPONSE, STATUS, type ButtonId, type PageView } from "../src/layout.ts"
 import { statusArea } from "../src/reply-layout.ts"
 import { PAGE_H, PAGE_W } from "../src/page.ts"
-import { grayOf, images, overlaps } from "./tablet"
+import { grayOf, images, overlaps, PAIRING } from "./tablet.ts"
 
 /** A Claude that answers when the test says so. */
 function fakeClaude() {
@@ -24,6 +25,7 @@ function fakeClaude() {
 
 /** The app, connected to a fake tablet that has drawn the first page. */
 async function setup(app: TestApp) {
+  await storePairing(PAIRING)
   let fake = fakeServer()
   let ai = fakeClaude()
   let root = await app.mount(() => <App spawn={fake.spawn} claude={ai.claude} />)

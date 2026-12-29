@@ -37,6 +37,9 @@ Fixed bugs and closed issues.
 
 Bugs in the projects that this app uses. The status is that of the project.
 
+- **[Back at the root of the stack asks no blocker](upstream/router-back-at-the-root-asks-no-blocker.md)** (unfiled, 2026-12-30)
+  With one entry on the stack, the router does not ask useBlocker on back, so
+  the platform closes the app.
 - **[An app cannot see that fetch waits after a 429](upstream/solidrt-fetch-waits-without-a-sign.md)** (unfiled, 2026-12-30)
   After a 429 with a short Retry-After, fetch of SolidRT waits and holds the
   site, and the app sees only a request without an answer.

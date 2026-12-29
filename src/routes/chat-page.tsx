@@ -4,13 +4,13 @@
 import { onSettled, useContext } from "solid-js"
 import { Button, Text, View } from "@solidrt/components"
 import { useNavigate } from "@solidrt/router"
-import { LinkBar } from "@/components/LinkBar"
+import { LinkBar } from "@/components/link-bar"
 import type { ButtonId } from "@/layout.ts"
 import { PAGE_H, PAGE_W } from "@/page.ts"
 import { AppContext } from "@/state.ts"
 import { PAGE_EDGE } from "@/theme.ts"
 
-export function ChatRoute() {
+export function ChatPage() {
   let { tablet, chat, notice } = useContext(AppContext)
   let navigate = useNavigate()
 
