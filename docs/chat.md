@@ -119,7 +119,8 @@ A reply can contain:
 - Pictures from the web, as `![caption](address)`. The app loads a maximum of 4
   pictures before it shows the reply. If a download takes more than 15 seconds,
   the app tries one more time. If the app cannot show a picture, the page shows a
-  line with the reason.
+  line with the reason. Wikimedia limits the downloads of original files, so the
+  app gets the thumbnail of 1280 pixels instead.
 
 ## Source files
 

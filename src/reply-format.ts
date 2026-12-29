@@ -7,6 +7,9 @@
 // document's own coordinates come out right: a transform on a <text> or on a
 // group around it is not applied. The system prompt asks for that shape.
 
+/** At most this many pictures per reply are loaded, and Claude is told so. */
+export const MAX_IMAGES = 4
+
 export type Segment = { kind: "text"; text: string } | { kind: "svg"; src: string } | { kind: "image"; url: string; alt: string }
 
 /**

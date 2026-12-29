@@ -7,20 +7,20 @@
 
 import { createTexture, destroyTexture } from "@solidrt/core/gpu"
 import type { Isolated } from "flux:isolate"
-import { command } from "flux:subprocess"
 import type * as PictureWorker from "./picture-worker.ts"
 import { RESPONSE } from "./layout.ts"
-import { splitReply } from "./reply-format.ts"
+import { MAX_IMAGES, splitReply } from "./reply-format.ts"
 import { FIGURE_MAX_H, type Reply, type ReplyImage } from "./reply-layout.ts"
 
 type Pictures = Isolated<typeof PictureWorker>
-/** `timedOut`: the download stalled, so the same address can work the next time. */
-type Loaded = ReplyImage & { timedOut?: boolean }
+/**
+ * `timedOut`: the download stalled, so the same address can work the next time.
+ * `refused`: the site gets too many requests, so it must not get another one now.
+ */
+type Loaded = ReplyImage & { timedOut?: boolean; refused?: boolean }
 
 const TOO_LARGE = "The image is too large."
 
-/** At most this many pictures per reply are loaded. */
-const MAX_IMAGES = 4
 const TIMEOUT_MS = 15_000
 const MAX_BYTES = 20 * 1024 * 1024
 /** A plain client name: some image hosts (Wikimedia) refuse requests without one. */
@@ -32,39 +32,36 @@ export function imageUrls(text: string): string[] {
   return [...new Set(urls)].slice(0, MAX_IMAGES)
 }
 
-/** `check` looks into a download that stalled; a test replaces it. */
-export async function loadImages(urls: string[], pictures: Pictures, check: (url: string) => void = checkOutside): Promise<Record<string, ReplyImage>> {
-  let loaded = await Promise.all(urls.map(url => loadImage(url, pictures, check)))
+export async function loadImages(urls: string[], pictures: Pictures): Promise<Record<string, ReplyImage>> {
+  let loaded = await Promise.all(urls.map(url => loadImage(url, pictures)))
   return Object.fromEntries(urls.map((url, i) => [url, loaded[i]]))
 }
 
-async function loadImage(url: string, pictures: Pictures, check: (url: string) => void): Promise<ReplyImage> {
-  let first = await loadOne(url, pictures)
-  if (first.kind !== "error") return first
-  if (first.timedOut) check(url)
-  let others = alternatives(url)
-  // A stalled download gets a second try: at the other addresses, or else at the same one.
-  if (first.timedOut && !others.length) others = [url]
-  for (let alt of others) {
-    let next = await loadOne(alt, pictures)
-    if (next.kind !== "error") return next
+async function loadImage(url: string, pictures: Pictures): Promise<ReplyImage> {
+  let [first, ...others] = addressesOf(url)
+  let image = await loadOne(first, pictures)
+  // A download that times out gets one more try: at the next address, or else at the same one.
+  if (image.timedOut) return loadOne(others[0] ?? first, pictures)
+  for (let address of others) {
+    if (image.kind !== "error" || image.timedOut || image.refused) break
+    image = await loadOne(address, pictures)
   }
-  return first
+  return image
 }
 
 /**
- * Other addresses for the same picture. Wikimedia serves thumbnails only at
- * standard widths (1200px is refused, 1280px works), and a model writing a
- * thumbnail address often picks another width: try the standard ones, then
- * the original file.
+ * Where to get a picture, the best address first. Wikimedia limits the
+ * downloads of original files, and asks for thumbnails in its standard widths
+ * instead (https://w.wiki/GHai): try those, then the original. It makes them
+ * from every original, also from a narrower one, and those of an SVG are PNGs.
  */
-export function alternatives(url: string): string[] {
-  let m = /^(https:\/\/upload\.wikimedia\.org\/wikipedia\/[^/]+)\/thumb\/(.+)\/(\d+)px-[^/]+$/.exec(url)
-  if (!m) return []
-  let [, base, file, width] = m
-  let name = file.split("/").pop()!
-  let thumbs = ["1280", "960"].filter(w => w !== width).map(w => `${base}/thumb/${file}/${w}px-${name}${name.toLowerCase().endsWith(".svg") ? ".png" : ""}`)
-  return [...thumbs, `${base}/${file}`]
+export function addressesOf(url: string): string[] {
+  let m = /^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/([^/]+)\/(?:thumb\/)?([0-9a-f]\/[0-9a-f]{2})\/([^/?]+\.(?:jpe?g|png|gif|svg))(?:\/[^/]+)?(?:\?.*)?$/i.exec(url)
+  if (!m) return [url]
+  let [, wiki, folder, name] = m
+  let base = `https://upload.wikimedia.org/wikipedia/${wiki}`
+  let suffix = /\.svg$/i.test(name) ? ".png" : ""
+  return [...["1280", "960"].map(width => `${base}/thumb/${folder}/${name}/${width}px-${name}${suffix}`), `${base}/${folder}/${name}`]
 }
 
 async function loadOne(url: string, pictures: Pictures): Promise<Loaded> {
@@ -72,13 +69,20 @@ async function loadOne(url: string, pictures: Pictures): Promise<Loaded> {
   let timer = setTimeout(() => abort.abort(), TIMEOUT_MS)
   let bytes: Uint8Array
   let type: string
-  let stage = "the site did not answer"
+  // Also when the site refuses: after a 429, fetch waits and tries again without a word.
+  let stage = "the site did not answer, or asked to wait"
   try {
     let res = await fetch(url, { signal: abort.signal, headers: { "User-Agent": USER_AGENT, Accept: "image/*" } })
-    if (!res.ok) return failed(url, `The address does not work: HTTP ${res.status}.`)
+    let refuse = (message: string) => {
+      // An answer that nobody reads keeps its place in the queue for the site.
+      res.body?.cancel().catch(() => {})
+      return failed(url, message)
+    }
+    if (res.status === 429) return { ...refuse("The site gets too many requests. Try again later."), refused: true }
+    if (!res.ok) return refuse(`The address does not work: HTTP ${res.status}.`)
     stage = `the site answered, but the image (${res.headers.get("content-length") ?? "unknown"} bytes) did not arrive completely`
     type = (res.headers.get("content-type") ?? "").toLowerCase()
-    if (type.startsWith("text/html")) return failed(url, "The address is a web page, not an image.")
+    if (type.startsWith("text/html")) return refuse("The address is a web page, not an image.")
     bytes = new Uint8Array(await res.arrayBuffer())
   } catch (e) {
     if (abort.signal.aborted) return { ...failed(url, "The download timed out.", `(${stage})`), timedOut: true }
@@ -98,24 +102,6 @@ async function loadOne(url: string, pictures: Pictures): Promise<Loaded> {
     // The decoder refuses a picture with too many pixels, however small its file is.
     return failed(url, /memory limit/i.test(String(e)) ? TOO_LARGE : "The file could not be read as an image.", e)
   }
-}
-
-/**
- * Downloads a stalled picture with curl, for the log only. If curl gets it
- * while the app does not, the app's own connection is the problem, not the
- * site or the network.
- */
-async function checkOutside(url: string) {
-  let result: string
-  try {
-    let format = "HTTP %{http_code}, %{size_download} bytes in %{time_total} s"
-    let args = ["-sSL", "--proto", "=http,https", "--max-time", "10", "-A", USER_AGENT, "-o", "/dev/null", "-w", format, "--url", url]
-    let out = await command("curl", args).output()
-    result = `${out.stdout} ${out.stderr}`.trim()
-  } catch (e) {
-    result = `curl did not run: ${e}`
-  }
-  console.warn(`[chat] the same image outside the app (${url}): ${result}`)
 }
 
 /** A failed load: `message` is for the page, `detail` only for the log. */
