@@ -14,31 +14,32 @@ test("token counts read short", () => {
 
 let lines = (n: number) => Array.from({ length: n }, () => ({ h: 10 }))
 
-test("scrollTarget pages like a book, and stops at the last page", () => {
-  // 45 lines, 18 to a page: pages start at 0, 18 and 36.
+test("scrollTarget goes by half a page, and stops when the end is shown", () => {
+  // 45 lines, 18 to a page.
   let rows = lines(45)
-  expect(scrollTarget(0, 1, rows, 180)).toBe(18)
-  expect(scrollTarget(18, 1, rows, 180)).toBe(36)
-  expect(scrollTarget(36, 1, rows, 180)).toBe(36)
-  expect(scrollTarget(36, -1, rows, 180)).toBe(18)
-  expect(scrollTarget(10, -1, rows, 180)).toBe(0)
+  expect(scrollTarget(0, 1, rows, 180)).toBe(9)
+  expect(scrollTarget(18, 1, rows, 180)).toBe(27)
+  expect(scrollTarget(27, 1, rows, 180)).toBe(27)
+  expect(scrollTarget(27, -1, rows, 180)).toBe(18)
+  expect(scrollTarget(5, -1, rows, 180)).toBe(0)
   // A reply that fits never moves.
   expect(scrollTarget(0, 1, lines(12), 180)).toBe(0)
   expect(scrollTarget(0, -1, lines(12), 180)).toBe(0)
 })
 
-test("a drawing that does not fit is cut off, and starts the next page whole", () => {
+test("a drawing that does not fit is cut off, and whole after scrolling", () => {
   // 10 lines, a drawing 150 tall, 10 lines; a page is 165.
   let rows = [...lines(10), { h: 150, figure: true }, ...lines(10)]
   expect(pageEnd(rows, 0, 165)).toBe(10) // the drawing does not fit after the lines
   expect(shownHeight(rows, 0, 165)).toBe(165) // but its top fills the page
   expect(shownHeight(rows, 0, 105)).toBe(105)
   expect(shownHeight(lines(20), 0, 165)).toBe(160) // a line is not cut
-  expect(scrollTarget(0, 1, rows, 165)).toBe(10)
+  expect(scrollTarget(0, 1, rows, 165)).toBe(8)
+  expect(scrollTarget(8, 1, rows, 165)).toBe(10) // stops at the drawing
   expect(pageEnd(rows, 10, 165)).toBe(12) // the whole drawing, then one line
-  expect(scrollTarget(10, 1, rows, 165)).toBe(12)
-  expect(scrollTarget(12, -1, rows, 165)).toBe(10)
-  expect(scrollTarget(10, -1, rows, 165)).toBe(0)
+  expect(scrollTarget(10, 1, rows, 165)).toBe(11) // past all of it
+  expect(scrollTarget(11, -1, rows, 165)).toBe(10)
+  expect(scrollTarget(10, -1, rows, 165)).toBe(2)
 })
 
 test("splitReply finds bare and fenced SVG between paragraphs", () => {

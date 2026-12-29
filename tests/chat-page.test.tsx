@@ -61,7 +61,7 @@ test("an invalid drawing becomes a note, not an error", async app => {
   expect(root.find({ text: "After." }).visible).toBe(true)
 }, { size: [PAGE_W / 2, PAGE_H / 2] })
 
-test("a long reply pages down to the whole drawing", async app => {
+test("a long reply scrolls down to the whole drawing", async app => {
   let para = (i: number) => `Paragraph ${i}: some words to fill the line and wrap it onto a second line on the tablet.`
   let reply: Reply = {
     kind: "text",
@@ -69,10 +69,11 @@ test("a long reply pages down to the whole drawing", async app => {
   }
   let rows = replyLayout(reply).rows
   let next = scrollTarget(0, 1, rows, RESPONSE.standard.h)
+  next = scrollTarget(next, 1, rows, RESPONSE.standard.h)
   expect(next > 0).toBe(true)
   let root = await app.mount(() => <Page reply={reply} scroll={next} />)
   await app.settle()
-  // The drawing is cut off under the first page's text, and whole on the second page.
+  // The drawing is cut off under the first page's text, and whole after two scrolls.
   expect(root.find({ text: "square" }).visible).toBe(true)
   expect(root.find({ text: "circle" }).visible).toBe(true)
   // Its whole row (the square's top to the label under it) is inside the reply area.

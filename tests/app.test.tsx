@@ -5,7 +5,9 @@ import { inRect } from "remlink/rect"
 import { fakeServer } from "remlink/testing"
 import { ChatScreen } from "../src/ChatScreen"
 import type { Answer, Claude, ContentBlock } from "../src/claude.ts"
-import { BOX, BUTTONS, MARKS, PARTS, RESPONSE, type ButtonId } from "../src/layout.ts"
+import { ACTION_BAR, BOX, BUTTONS, MARKS, PARTS, RESPONSE, STATUS, type ButtonId, type PageView } from "../src/layout.ts"
+import { statusArea } from "../src/reply-layout.ts"
+import { PAGE_H, PAGE_W } from "../src/page.ts"
 import { grayOf, images, overlaps } from "./tablet"
 
 /** A Claude that answers when the test says so. */
@@ -40,8 +42,15 @@ async function setup(app: TestApp) {
     await down(points)
     await up(...points.at(-1)!)
   }
-  let center = (id: ButtonId): [number, number] => [BUTTONS[id].x + BUTTONS[id].w / 2, BUTTONS[id].y + BUTTONS[id].h / 2]
-  let tap = (id: ButtonId) => stroke(center(id))
+  let view: PageView = "standard"
+  let center = (id: ButtonId): [number, number] => {
+    let r = BUTTONS[view][id]
+    return [r.x + r.w / 2, r.y + r.h / 2]
+  }
+  let tap = async (id: ButtonId) => {
+    await stroke(center(id))
+    if (id === "view") view = view === "standard" ? "full" : "standard"
+  }
   /** The images sent since the last call. */
   let seen = images(session).length
   let sent = () => {
@@ -100,8 +109,9 @@ test("the tablet gets the page, and makes ink only in the box", async app => {
   expect(inks(...center("clear"))).toBe(false)
   expect(inks(...center("undo"))).toBe(false)
   let gray = await grayOf(images(session)[0])
-  expect(gray(BOX.x + 300, BOX.y)).toBe(0) // the outline
-  expect(gray(BOX.x + 300, BOX.y + 300)).toBe(255)
+  // The action bar is between two lines, and nothing is around the box.
+  expect([gray(300, ACTION_BAR.standard.y + 1), gray(300, BOX.y - 2)]).toEqual([0, 0])
+  for (let [x, y] of [[300, BOX.y], [300, BOX.y + 300], [0, 1500], [PAGE_W - 1, 1500], [300, PAGE_H - 1]]) expect(gray(x, y)).toBe(255)
 })
 
 test("written and sent, the box goes to Claude and the reply comes back to the tablet", async app => {
@@ -127,7 +137,7 @@ test("written and sent, the box goes to Claude and the reply comes back to the t
   await app.settle()
   expect(root.findAll({ text: "Hello there." }).some(n => n.visible)).toBe(true)
   let pushed = sent()
-  expect(pushed.map(i => i.rect)).toEqual([PARTS.reply.standard, PARTS.gauge])
+  expect(pushed.map(i => i.rect)).toEqual([PARTS.standard.reply, statusArea({ kind: "thinking", label: "Searching the web…" }, "standard"), PARTS.standard.gauge])
   expect(root.findAll({ text: /context 2\.3K of 200K tokens/ }).length).toBe(1)
   let gray = await grayOf(pushed[0])
   let dark = 0
@@ -159,7 +169,8 @@ test("a reply that comes while the user writes does not touch the box", async ap
   await app.settle()
   let during = sent()
   expect(during.length > 0).toBe(true)
-  expect(during.some(i => overlaps(i.rect, BOX))).toBe(false)
+  let status = { ...BOX, h: 100 }
+  expect(during.every(i => i.rect.y + i.rect.h <= status.y + status.h)).toBe(true)
   await up(500, 1600)
 })
 
@@ -268,7 +279,7 @@ test("a picture in a reply is loaded and goes to the tablet with the text", asyn
   await app.until(() => root.findAll({ text: "A black box" }).length > 0)
   await app.settle()
   server.close()
-  let reply = sent().filter(i => i.rect.h === PARTS.reply.standard.h).at(-1)!
+  let reply = sent().filter(i => i.rect.h === PARTS.standard.reply.h).at(-1)!
   let gray = await grayOf(reply)
   expect(gray(RESPONSE.standard.x + RESPONSE.standard.w / 2, RESPONSE.standard.y + 43 + 24 + 200)).toBe(0)
 })
@@ -278,7 +289,7 @@ test("the pen writes on the reply, but not on what is there without one", async 
   let inks = () => {
     let area = session.received.filter(f => f.type === "setInk").at(-1)
     if (area?.type !== "setInk") throw new Error("no ink area")
-    return area.area.some(r => inRect(r, 700, 800)) && !area.area.some(r => inRect(r, BUTTONS.exit.x + 5, BUTTONS.exit.y + 5))
+    return area.area.some(r => inRect(r, 700, 800)) && !area.area.some(r => inRect(r, BUTTONS.standard.exit.x + 5, BUTTONS.standard.exit.y + 5))
   }
   expect(inks()).toBe(false)
   await stroke([300, 1400], [700, 1400])
@@ -328,11 +339,13 @@ test("a mark stays with its text on a long reply, and each marked page is sent",
   await stroke([600, 1000], [900, 1000])
   sent()
   await tap("scrollDown")
-  let page = await grayOf(sent().filter(i => i.rect.h === PARTS.reply.standard.h).at(-1)!)
-  expect(page(700, 1000)).toBe(255) // not on the page that is there now
+  let page = await grayOf(sent().filter(i => i.rect.h === PARTS.standard.reply.h).at(-1)!)
+  // Half a page up, by whole lines.
+  let step = Math.floor(RESPONSE.standard.h / 2 / 43.2) * 43.2
+  expect([page(700, 1000), page(700, Math.round(1000 - step))]).toEqual([255, 0])
   await stroke([600, 500], [900, 500])
   await tap("scrollUp")
-  page = await grayOf(sent().filter(i => i.rect.h === PARTS.reply.standard.h).at(-1)!)
+  page = await grayOf(sent().filter(i => i.rect.h === PARTS.standard.reply.h).at(-1)!)
   expect(page(700, 1000)).toBe(0)
   expect(page(700, 500)).toBe(255)
   await tap("send")
@@ -348,7 +361,7 @@ test("undo takes a mark away on another page than it was made on", async app => 
   await tap("scrollDown")
   await tap("undo")
   await tap("scrollUp")
-  expect((await grayOf(sent().filter(i => i.rect.h === PARTS.reply.standard.h).at(-1)!))(700, 1000)).toBe(255)
+  expect((await grayOf(sent().filter(i => i.rect.h === PARTS.standard.reply.h).at(-1)!))(700, 1000)).toBe(255)
   await tap("send")
   expect(asked.length).toBe(1)
 })
@@ -393,11 +406,13 @@ function inkOf(session: Awaited<ReturnType<typeof setup>>["session"]) {
 test("the bar takes no ink, and a stroke into it ends at its edge", async app => {
   let { session, center, stroke, tap, asked } = await replied(app, LONG)
   let inks = inkOf(session)
-  for (let id of Object.keys(BUTTONS) as ButtonId[]) expect(inks(...center(id))).toBe(false)
-  expect(inks(1300, MARKS.standard.y + 5)).toBe(true)
-  await stroke([1300, 500], [1300, 60])
+  for (let id of Object.keys(BUTTONS.standard) as ButtonId[]) expect(inks(...center(id))).toBe(false)
+  let { y, h } = ACTION_BAR.standard
+  expect([y - 5, y + 2, y + h - 3, y + h + 5].map(at => inks(150, at))).toEqual([true, false, false, true])
+  await stroke([1300, 500], [1300, y + h / 2])
   await tap("send")
-  expect(pictures(asked[1].content)[0].gray(1300, MARKS.standard.y + 20)).toBe(0)
+  expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"]) // nothing in the box
+  expect(pictures(asked[1].content)[0].gray(1300, y - 20)).toBe(0)
 })
 
 test("scroll up and down are gray when there is nothing to scroll", async app => {
@@ -408,14 +423,14 @@ test("scroll up and down are gray when there is nothing to scroll", async app =>
   asked[0].answer(answer(LONG))
   await app.settle()
   let darkest = async (id: ButtonId) => {
-    let gray = await grayOf(sent().filter(i => overlaps(i.rect, BUTTONS[id])).at(-1)!)
-    let r = BUTTONS[id]
+    let gray = await grayOf(sent().filter(i => overlaps(i.rect, BUTTONS.standard[id])).at(-1)!)
+    let r = BUTTONS.standard[id]
     let min = 255
     for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) min = Math.min(min, gray(x, y))
     return min
   }
   expect(await darkest("scrollDown")).toBe(0)
-  for (let i = 0; i < 3; i++) await tap("scrollDown")
+  for (let i = 0; i < 5; i++) await tap("scrollDown")
   expect((await darkest("scrollDown")) > 100).toBe(true)
 })
 
@@ -425,12 +440,12 @@ test("the full view has no box, and ink on the full page", async app => {
   let inks = inkOf(session)
   for (let y of [300, BOX.y - 5, BOX.y + 5, 1800]) expect(inks(700, y)).toBe(true)
   let page = await grayOf(sent().at(-1)!)
-  expect(page(BOX.x + 300, BOX.y)).toBe(255)
+  expect([page(300, ACTION_BAR.standard.y + 1), page(300, BOX.y - 2), page(300, ACTION_BAR.full.h - 2)]).toEqual([255, 255, 0])
   await tap("view")
   inks = inkOf(session)
   expect([inks(700, 300), inks(700, 1800)]).toEqual([false, true])
   page = await grayOf(sent().at(-1)!)
-  expect(page(BOX.x + 300, BOX.y)).toBe(0)
+  expect([page(300, ACTION_BAR.standard.y + 1), page(300, BOX.y - 2), page(300, ACTION_BAR.full.h - 2)]).toEqual([0, 0, 255])
 })
 
 test("a full page goes to Claude as one image, without the hint on it", async app => {
@@ -445,7 +460,7 @@ test("a full page goes to Claude as one image, without the hint on it", async ap
   expect(page.from).toEqual(MARKS.full)
   expect([page.gray(500, 400), page.gray(500, 1700)]).toEqual([0, 0])
   let dark = 0
-  for (let y = LINE - 20; y < LINE + 20; y++) for (let x = 72; x < 500; x++) if (page.gray(x, y) < 250) dark++
+  for (let y = STATUS.full.y; y < STATUS.full.y + 44; y++) for (let x = 72; x < 500; x++) if (page.gray(x, y) < 250) dark++
   expect(dark).toBe(0)
   // The tablet has the ink no more.
   let last = sent().filter(i => inRect(i.rect, 500, 1700)).at(-1)!
@@ -477,13 +492,13 @@ test("ink in the box stays at its place in the full view, and then belongs to th
   await stroke([300, 1500], [700, 1500])
   await tap("view")
   expect((await grayOf(sent().at(-1)!))(500, 1500)).toBe(0)
-  // Back: below the end of the page, one page down.
+  // Back: below the end of the page, one scroll down.
   await tap("view")
   expect((await grayOf(sent().at(-1)!))(500, 1500)).toBe(255)
   await tap("scrollDown")
-  let page = await grayOf(sent().filter(i => i.rect.h === PARTS.reply.standard.h).at(-1)!)
+  let page = await grayOf(sent().filter(i => i.rect.h === PARTS.standard.reply.h).at(-1)!)
   let found = 0
-  for (let y = MARKS.standard.y; y < BOX.y - 20; y++) if (page(500, y) === 0) found++
+  for (let y = MARKS.standard.y; y < ACTION_BAR.standard.y; y++) if (page(500, y) === 0) found++
   expect(found > 0).toBe(true)
   await tap("send")
   let images = pictures(asked[1].content)
@@ -510,7 +525,7 @@ test("the full view scrolls to a blank page below the reply, and back to the end
   let { stroke, tap, sent, asked } = await replied(app, LONG)
   await tap("view")
   for (let i = 0; i < 4; i++) await tap("scrollDown")
-  let page = await grayOf(sent().filter(i => i.rect.h === PARTS.reply.full.h).at(-1)!)
+  let page = await grayOf(sent().filter(i => i.rect.h === PARTS.full.reply.h).at(-1)!)
   let dark = 0
   for (let y = 300; y < 1800; y += 2) for (let x = 72; x < 400; x += 2) if (page(x, y) < 250) dark++
   expect(dark).toBe(0)
@@ -553,21 +568,75 @@ test("the full view fills the page with the reply, also from its end", async app
   expect((await lowestText()) < BOX.y).toBe(true)
 })
 
-test("a drawing that does not fit is cut off, and whole on the next page", async app => {
+test("a drawing that does not fit is cut off, and whole after scrolling", async app => {
   let text = Array.from({ length: 16 }, (_, i) => `Line ${i}.`).join("\n")
   let { tap, sent } = await replied(app, `${text}\n\n<svg viewBox="0 0 600 300"><rect x="0" y="0" width="600" height="300" fill="#000"/></svg>\n\nDone.`)
   // The rows of the screen in which the drawing is, in the last image of the reply.
   let drawn = (gray: (x: number, y: number) => number) => {
     let ys = []
-    for (let y = MARKS.standard.y; y < BOX.y - 20; y++) if (gray(1200, y) === 0) ys.push(y)
+    for (let y = MARKS.standard.y; y < ACTION_BAR.standard.y; y++) if (gray(1200, y) === 0) ys.push(y)
     return { top: ys[0], end: ys.at(-1)! + 1 }
   }
-  let page = async () => drawn(await grayOf(sent().filter(i => i.rect.h === PARTS.reply.standard.h).at(-1)!))
+  let page = async () => drawn(await grayOf(sent().filter(i => i.rect.h === PARTS.standard.reply.h).at(-1)!))
   await tap("scrollDown")
   let whole = await page()
-  expect(whole.top < RESPONSE.standard.y + 40).toBe(true)
+  // Twice as wide as high, and the full width of the reply.
+  expect(Math.abs(whole.end - whole.top - RESPONSE.standard.w / 2) <= 2).toBe(true)
   await tap("scrollUp")
   let cut = await page()
   expect(cut.end).toBe(RESPONSE.standard.y + RESPONSE.standard.h)
   expect(cut.end - cut.top > 50 && cut.end - cut.top < whole.end - whole.top).toBe(true)
+})
+
+/** How many dark pixels an image has at the status line. */
+async function darkAt(image: Parameters<typeof grayOf>[0], view: PageView) {
+  let gray = await grayOf(image)
+  let dark = 0
+  for (let y = STATUS[view].y; y < STATUS[view].y + 43; y++) for (let x = STATUS[view].x; x < 600; x++) if (gray(x, y) < 200) dark++
+  return dark
+}
+
+test("the status line is below the action bar, and goes when the reply comes", async app => {
+  let { session, stroke, tap, sent, asked } = await setup(app)
+  expect((await darkAt(images(session)[0], "standard")) > 100).toBe(true)
+  await tap("view")
+  expect((await darkAt(sent().at(-1)!, "full")) > 100).toBe(true)
+  await tap("view")
+  await stroke([300, 1500], [700, 1500])
+  sent()
+  await tap("send")
+  let status = () => sent().filter(i => inRect(i.rect, STATUS.standard.x, STATUS.standard.y)).at(-1)!
+  expect((await darkAt(status(), "standard")) > 100).toBe(true)
+  asked[0].answer(answer("Hello there."))
+  await app.settle()
+  expect(await darkAt(status(), "standard")).toBe(0)
+})
+
+test("the eraser on the status line does not remove it, and the line is not sent", async app => {
+  let { fake, stroke, tap, sent, asked } = await setup(app)
+  let y = STATUS.standard.y + 24
+  await stroke([80, y], [900, y])
+  sent()
+  fake.pen([[60, y], [950, y]].map(([x, y]) => ({ x, y, touching: true, eraser: true })))
+  await app.settle()
+  fake.pen([{ x: 950, y, eraser: true }, { x: 950, y, inRange: false }])
+  await app.settle()
+  let gone = sent().filter(i => inRect(i.rect, 300, y)).at(-1)!
+  expect((await darkAt(gone, "standard")) > 100).toBe(true)
+  await stroke([300, 1500], [700, 1500])
+  await tap("send")
+  let [box] = pictures(asked[0].content)
+  for (let x = 72; x < 600; x++) expect(box.gray(x, y)).toBe(255)
+})
+
+test("a mark stays on its line when the view changes, and undo removes it there", async app => {
+  let { stroke, tap, sent } = await replied(app, "Hello there, this is a line of text.")
+  await stroke([700, LINE], [900, LINE])
+  await tap("view")
+  let line = RESPONSE.full.y + 24
+  let page = await grayOf(sent().at(-1)!)
+  expect([page(800, line), page(800, line + 40)]).toEqual([0, 255])
+  await tap("undo")
+  page = await grayOf(sent().filter(i => inRect(i.rect, 800, line)).at(-1)!)
+  expect(page(800, line)).toBe(255)
 })

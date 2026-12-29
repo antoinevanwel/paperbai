@@ -1,6 +1,7 @@
-// The chat screen as the tablet shows it: the bar with the icon buttons at the
-// top, Claude's reply with the marks that the pen made on it, and the rounded
-// input box below it, which the full view does not have. The reply is prose,
+// The chat screen as the tablet shows it: Claude's reply with the marks that the
+// pen made on it, the action bar with the icon buttons, and the chat box below
+// it. The full view has no chat box: the action bar is at the top, and the reply
+// below it. The status line is below the action bar in both. The reply is prose,
 // drawings (inline SVG from Claude) and pictures, measured in reply-layout.ts.
 // A LAYOUT component (the reply is laid-out <text> that wraps), in the tablet's
 // portrait pixels: place it in the mirror's Capture, or under a laid-out view
@@ -12,12 +13,13 @@ import { Strokes } from "remlink/solidrt"
 import type { Chunk, Hover } from "remlink/strokes"
 import { PAGE_H, PAGE_W } from "./page"
 import type { ContextUsage } from "./claude.ts"
-import { BAR_H, BAR_LINE, BOX, BUTTONS, GAUGE, MARKS, RESPONSE, rowsHeight, shownHeight, type PageView } from "./layout.ts"
+import { ACTION_BAR, ACTION_BAR_LINE, BOX, BUTTONS, GAUGE, MARKS, RESPONSE, rowsHeight, shownHeight, STATUS, type PageView } from "./layout.ts"
 import type { Mark } from "./marks.ts"
-import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, writable, type Block, type Reply } from "./reply-layout.ts"
+import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, statusFont, statusLine, writable, type Block, type Reply } from "./reply-layout.ts"
 
 const INK = "#000000"
 const DIMMED = "#b4b4b4"
+const HINT = "#8a8a8a"
 
 export type ChatPageProps = {
   view: PageView
@@ -41,6 +43,10 @@ export type ChatPageProps = {
 export function ChatPage(props: ChatPageProps) {
   let marking = () => writable(props.reply, props.view)
   let boxed = () => props.view === "standard"
+  let bar = () => ACTION_BAR[props.view]
+  let buttons = () => BUTTONS[props.view]
+  // It belongs to the first page of the full view: the pages below it are blank to write on.
+  let status = () => (boxed() || props.scroll === 0 ? statusLine(props.reply) : null)
   return (
     <>
       <d-rect x={0} y={0} w={PAGE_W} h={PAGE_H} color="#ffffff" />
@@ -60,21 +66,39 @@ export function ChatPage(props: ChatPageProps) {
           <Strokes chunks={props.chunks} live={boxed() ? props.live : null} hover={boxed() ? props.hover : null} />
         </d-view>
       </view>
-      <Show when={boxed()}>
-        <d-rect x={BOX.x} y={BOX.y} w={BOX.w} h={BOX.h} radius={BOX.radius} drawStyle="stroke" strokeWidth={4} color={INK} />
+
+      <Show when={status()}>
+        {text => (
+          <view
+            position="absolute"
+            left={STATUS[props.view].x}
+            top={STATUS[props.view].y}
+            width={STATUS[props.view].w}
+            height={STATUS[props.view].h}
+            overflow="hidden"
+          >
+            <text {...statusFont(props.reply)} color={props.reply.kind === "error" ? INK : HINT}>
+              {text()}
+            </text>
+          </view>
+        )}
       </Show>
 
-      <d-rect x={0} y={BAR_H - BAR_LINE} w={PAGE_W} h={BAR_LINE} color={INK} />
-      <ExitIcon rect={BUTTONS.exit} />
-      <NewChatIcon rect={BUTTONS.newChat} />
-      <Show when={props.context}>{context => <ContextGauge rect={GAUGE} context={context()} />}</Show>
-      <ChevronIcon rect={BUTTONS.scrollUp} up={true} color={props.canScrollUp ? INK : DIMMED} />
-      <ChevronIcon rect={BUTTONS.scrollDown} up={false} color={props.canScrollDown ? INK : DIMMED} />
-      <UndoIcon rect={BUTTONS.undo} mirrored={false} color={props.canUndo ? INK : DIMMED} />
-      <UndoIcon rect={BUTTONS.redo} mirrored={true} color={props.canRedo ? INK : DIMMED} />
-      <ClearIcon rect={BUTTONS.clear} />
-      <ViewIcon rect={BUTTONS.view} full={!boxed()} />
-      <SendIcon rect={BUTTONS.send} />
+      {/* The line above the action bar is there only with the reply above it. */}
+      <Show when={boxed()}>
+        <d-rect x={0} y={bar().y} w={PAGE_W} h={ACTION_BAR_LINE} color={INK} />
+      </Show>
+      <d-rect x={0} y={bar().y + bar().h - ACTION_BAR_LINE} w={PAGE_W} h={ACTION_BAR_LINE} color={INK} />
+      <ExitIcon rect={buttons().exit} />
+      <NewChatIcon rect={buttons().newChat} />
+      <Show when={props.context}>{context => <ContextGauge rect={GAUGE[props.view]} context={context()} />}</Show>
+      <ChevronIcon rect={buttons().scrollUp} up={true} color={props.canScrollUp ? INK : DIMMED} />
+      <ChevronIcon rect={buttons().scrollDown} up={false} color={props.canScrollDown ? INK : DIMMED} />
+      <UndoIcon rect={buttons().undo} mirrored={false} color={props.canUndo ? INK : DIMMED} />
+      <UndoIcon rect={buttons().redo} mirrored={true} color={props.canRedo ? INK : DIMMED} />
+      <ClearIcon rect={buttons().clear} />
+      <ViewIcon rect={buttons().view} full={!boxed()} />
+      <SendIcon rect={buttons().send} />
     </>
   )
 }
@@ -82,8 +106,6 @@ export function ChatPage(props: ChatPageProps) {
 export type MarkedReplyProps = {
   view: PageView
   reply: Reply
-  /** Shows the ink without the reply. */
-  inkOnly?: boolean
   /** The first row shown. */
   row: number
   marks: Mark[]
@@ -109,14 +131,14 @@ export function MarkedReply(props: MarkedReplyProps) {
         overflow="hidden"
       >
         <view y={-top()} width={area().w} flexShrink={0} flexDirection="column">
-          <For each={props.inkOnly ? [] : layout().blocks}>{block => replyBlock(block)}</For>
+          <For each={layout().blocks}>{block => replyBlock(block)}</For>
         </view>
       </view>
 
       {/* The ink, kept to where the tablet draws it. */}
       <view position="absolute" left={marks().x} top={marks().y} width={marks().w} height={marks().h} overflow="hidden">
         <d-view x={-marks().x} y={-marks().y}>
-          <d-view y={-top()}>
+          <d-view y={area().y - top()}>
             <Strokes chunks={props.marks} />
           </d-view>
           <Strokes chunks={[]} live={props.live} hover={props.hover} />
@@ -139,8 +161,8 @@ function replyBlock(b: Block) {
           fontFamily={FONT.fontFamily}
           fontSize={FONT.fontSize}
           lineHeight={FONT.lineHeight}
-          fontStyle={b.placeholder ? "italic" : "normal"}
-          color={b.placeholder ? "#8a8a8a" : INK}
+          fontStyle={b.note ? "italic" : "normal"}
+          color={b.note ? HINT : INK}
         >
           {b.text}
         </text>

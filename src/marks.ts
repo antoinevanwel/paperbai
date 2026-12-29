@@ -1,6 +1,6 @@
 // The pen's ink on Claude's reply, in the reply's own pixels: x of the screen,
-// and y of the screen plus the height that is scrolled past. So a mark stays
-// with its text when the reply is paged. Pure.
+// and y from the top of the reply. So a mark stays with its text when the reply
+// is paged, and when the view changes. Pure.
 //
 // The eraser takes ink away, and never the reply under it: a white line, as in
 // the box, would cover the text. So its strokes cut the pen's lines.
@@ -15,7 +15,7 @@ export type Mark = Chunk & { row: number }
 /** A part of a line segment: 0 is its start, 1 its end. */
 type Span = [from: number, to: number]
 
-/** What of `chunk` is in the part `on` of the screen, as ink on the reply when `top` pixels are scrolled past. */
+/** What of `chunk` is in the part `on` of the screen, as ink on the reply. `top` is what to add to y of the screen. */
 export function marksOf(chunk: Chunk, on: Rect, row: number, top: number): Mark[] {
   // The eraser also works from just outside, with its edge.
   let area = chunk.eraser ? grow(on, chunk.width / 2) : on
@@ -49,7 +49,7 @@ export function inkEnd(marks: Mark[]): number {
   return end
 }
 
-/** Whether there is ink of this chunk in the input box. */
+/** Whether there is ink of this chunk in the chat box. */
 export function inBox(chunk: Chunk): boolean {
   return chunk.points.some((x, i) => i % 2 === 0 && inRect(BOX, x, chunk.points[i + 1]))
 }

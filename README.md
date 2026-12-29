@@ -36,7 +36,7 @@ connection. The old one stays on the tablet. If the tablet does not know the app
 for example after a reset, click "Set up tablet".
 
 While the app is connected, it replaces the UI of the tablet. Tap the exit icon
-at the top left to get the UI of the tablet back.
+at the left end of the action bar to get the UI of the tablet back.
 
 ## Use WiFi
 

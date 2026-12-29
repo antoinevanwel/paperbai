@@ -7,13 +7,17 @@ draws only the ink of the pen, so writing has no delay.
 
 The screen is 1404 x 1872 pixels, in portrait. `src/layout.ts` has the geometry.
 
-A bar with all buttons is at the top. The hand that writes is below it, so it
-does not touch the buttons. The bar is the same in the two views:
+The action bar has all buttons. Its position is different in the two views:
 
-| View | Below the bar |
-|---|---|
-| Standard | The reply, and the box to write in. |
-| Full screen | The reply, on the full page. There is no box. |
+| View | Above the action bar | Below the action bar |
+|---|---|---|
+| Standard | The reply. | The chat box. You write your message in it. |
+| Full screen | Nothing. The action bar is at the top. | The reply, on the full page. There is no chat box. |
+
+The chat box is the full space below the action bar. It has no lines around it.
+
+The status line is below the action bar. It shows what to do, what Claude does, or
+an error. It goes away when the reply comes. The app does not send it to Claude.
 
 The pen and a finger can tap the buttons. The hand that holds the pen does
 nothing.
@@ -32,8 +36,9 @@ The pen makes ink in these places:
 Write the message on the page: on the reply, next to it, or below it. Scroll down
 to get a blank page below the reply or below your last ink.
 
-The lines of the reply are the same in the two views. Thus the ink on the reply
-stays on the same words when you change the view.
+The lines of the reply are the same in the two views, but their position on the
+screen is different. The ink moves with them, so it stays on the same words when
+you change the view.
 
 If you are at the end of a long reply, the full-screen view moves it down to fill
 the page. It does not do this if there is ink in the box, because the ink would
@@ -57,13 +62,13 @@ question in the box, or on the reply itself.
 
 ## The buttons
 
-The buttons in the bar, from left to right:
+The buttons in the action bar, from left to right:
 
 | Button | Function |
 |---|---|
 | Exit | Disconnects. The UI of the tablet comes back. |
 | New chat | Starts a new conversation, and clears the screen. |
-| Scroll up, scroll down | Moves the reply by one page. No line is on two pages. A picture that does not fit is cut off at the end of the page, and the next page starts with the full picture. The button is gray when there is no more to show. |
+| Scroll up, scroll down | Moves the reply by half a page. A picture that does not fit is cut off at the end of the page. Scroll down to see the full picture. The button is gray when there is no more to show. |
 | Undo, redo | Removes the last stroke, or puts it back. |
 | Clear | Removes all ink, in the box and on the reply. You cannot undo this. |
 | Full screen | Changes the view. |
@@ -89,9 +94,9 @@ tokens after each reply.
 
 The mirror of remlink sends the images.
 
-- The app asks only for the part that changed: the reply, the history icons, the
-  scroll icons, the gauge, or the area of the ink that changed. A change of the
-  view changes the full page.
+- The app asks only for the part that changed: the reply, the status line, the
+  history icons, the scroll icons, the gauge, or the area of the ink that
+  changed. A change of the view changes the full page.
 - The mirror sends parts that are far apart one by one.
 - A part where the pen writes waits until the pen lifts. If not, the image would
   remove the stroke that the tablet draws at that time.

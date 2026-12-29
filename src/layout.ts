@@ -5,28 +5,32 @@ import { union, type Rect } from "remlink/rect"
 import type { Target } from "remlink/targets"
 import { PAGE_H, PAGE_W } from "./page.ts"
 
-/** The bar with the buttons, at the top: the hand that writes is below it. The line under it is part of it. */
-export const BAR_H = 128
-export const BAR_LINE = 4
-
-/** The standard view has the box, the full view has only the page to write on. */
+/** The standard view has the chat box, the full view has only the page to write on. */
 export type PageView = "standard" | "full"
+
+/** The action bar, with the buttons: right above the chat box, or at the top without one. Its lines are part of it. */
+const ACTION_BAR_H = 128
+export const ACTION_BAR_LINE = 4
+export const ACTION_BAR = {
+  standard: { x: 0, y: 1072, w: PAGE_W, h: ACTION_BAR_H },
+  full: { x: 0, y: 0, w: PAGE_W, h: ACTION_BAR_H },
+} satisfies Record<PageView, Rect>
 
 export type ButtonId = "exit" | "newChat" | "scrollUp" | "scrollDown" | "undo" | "redo" | "clear" | "view" | "send"
 
-/** The bar, left to right, in groups. Exit is far from Send. The gauge is a display, not a button. */
+/** The action bar, left to right, in groups. Exit is far from Send. The gauge is a display, not a button. */
 const GROUPS = [["exit"], ["newChat", "gauge"], ["scrollUp", "scrollDown"], ["undo", "redo", "clear"], ["view", "send"]] as const
 
 const EDGE = 40
 const SLOT = 112
 
-function barSlots(): Record<ButtonId | "gauge", Rect> {
+function barSlots(bar: Rect): Record<ButtonId | "gauge", Rect> {
   let gap = (PAGE_W - 2 * EDGE - GROUPS.flat().length * SLOT) / (GROUPS.length - 1)
   let slots: Partial<Record<ButtonId | "gauge", Rect>> = {}
   let x = EDGE
   for (let group of GROUPS) {
     for (let id of group) {
-      slots[id] = { x, y: (BAR_H - BAR_LINE - SLOT) / 2, w: SLOT, h: SLOT }
+      slots[id] = { x, y: bar.y + (bar.h - SLOT) / 2, w: SLOT, h: SLOT }
       x += SLOT
     }
     x += gap
@@ -34,29 +38,43 @@ function barSlots(): Record<ButtonId | "gauge", Rect> {
   return slots as Record<ButtonId | "gauge", Rect>
 }
 
-export const { gauge: GAUGE, ...BUTTONS } = barSlots()
+const { gauge: standardGauge, ...standardButtons } = barSlots(ACTION_BAR.standard)
+const { gauge: fullGauge, ...fullButtons } = barSlots(ACTION_BAR.full)
+export const GAUGE = { standard: standardGauge, full: fullGauge } satisfies Record<PageView, Rect>
+export const BUTTONS = { standard: standardButtons, full: fullButtons } satisfies Record<PageView, Record<ButtonId, Rect>>
 
-/** What can be tapped, in both views. */
-export const TARGETS: Target<ButtonId>[] = (Object.keys(BUTTONS) as ButtonId[]).map(id => ({ id, rect: BUTTONS[id] }))
+let targets = (view: PageView): Target<ButtonId>[] => (Object.keys(BUTTONS[view]) as ButtonId[]).map(id => ({ id, rect: BUTTONS[view][id] }))
+/** What can be tapped. */
+export const TARGETS = { standard: targets("standard"), full: targets("full") } satisfies Record<PageView, Target<ButtonId>[]>
 
-const BOX_TOP = 1200
-/** The rounded box to write in, in the standard view. */
-export const BOX = { x: EDGE, y: BOX_TOP, w: PAGE_W - 2 * EDGE, h: PAGE_H - BOX_TOP - EDGE, radius: 48 }
+/** The chat box, to write in: all below the action bar, in the standard view. */
+const BOX_TOP = ACTION_BAR.standard.y + ACTION_BAR_H
+export const BOX: Rect = { x: 0, y: BOX_TOP, w: PAGE_W, h: PAGE_H - BOX_TOP }
 
-/** Where the reply is in each view. Only the height differs, so its lines and the ink on them stay the same. */
+/** Where the reply is in each view. Its width is the same, so its lines and the ink on them stay the same. */
 const MARGIN = 72
-const REPLY_TOP = BAR_H + 24
+/** The space above the first line. */
+const TOP = 40
+const FULL_TOP = ACTION_BAR_H + TOP
 export const RESPONSE = {
-  standard: { x: MARGIN, y: REPLY_TOP, w: PAGE_W - 2 * MARGIN, h: BOX.y - 60 - REPLY_TOP },
-  full: { x: MARGIN, y: REPLY_TOP, w: PAGE_W - 2 * MARGIN, h: PAGE_H - EDGE - REPLY_TOP },
+  standard: { x: MARGIN, y: TOP, w: PAGE_W - 2 * MARGIN, h: ACTION_BAR.standard.y - 24 - TOP },
+  full: { x: MARGIN, y: FULL_TOP, w: PAGE_W - 2 * MARGIN, h: PAGE_H - EDGE - FULL_TOP },
 } satisfies Record<PageView, Rect>
 
-/** Where the pen can write on the reply: nearly the full width. */
-const MARKS_EDGE = 16
-export const MARKS = {
-  standard: { x: MARKS_EDGE, y: BAR_H, w: PAGE_W - 2 * MARKS_EDGE, h: BOX.y - 20 - BAR_H },
-  full: { x: MARKS_EDGE, y: BAR_H, w: PAGE_W - 2 * MARKS_EDGE, h: PAGE_H - MARKS_EDGE - BAR_H },
+/** Where the status line is: below the action bar. An error can take more than one line. */
+export const STATUS = {
+  standard: { x: MARGIN, y: BOX.y + TOP, w: PAGE_W - 2 * MARGIN, h: BOX.h - 2 * TOP },
+  full: RESPONSE.full,
 } satisfies Record<PageView, Rect>
+
+/** Where the pen can write on the reply: all above or below the action bar. */
+export const MARKS = {
+  standard: { x: 0, y: 0, w: PAGE_W, h: ACTION_BAR.standard.y },
+  full: { x: 0, y: ACTION_BAR_H, w: PAGE_W, h: PAGE_H - ACTION_BAR_H },
+} satisfies Record<PageView, Rect>
+
+/** The end of a standard page, from the top of the reply. */
+export const STANDARD_END = MARKS.standard.y + MARKS.standard.h - RESPONSE.standard.y
 
 /**
  * The reply as a column of rows, top to bottom: each text line is a row, and
@@ -74,7 +92,7 @@ export function pageEnd(rows: Row[], first: number, height: number): number {
 
 /**
  * How much of a page starting at `first` shows the reply. A figure that does
- * not fit is cut off at the end of the page, and the next page starts with it.
+ * not fit is cut off at the end of the page.
  * A text line is never cut.
  */
 export function shownHeight(rows: Row[], first: number, height: number): number {
@@ -91,16 +109,15 @@ function pageStartBefore(rows: Row[], end: number, height: number): number {
 }
 
 /**
- * The first row shown after paging the reply up (dir -1) or down (+1). The
- * next page starts with the first row that is not whole on this one: a line that
- * is not shown yet, or a figure that is cut off here. So no page starts with a
- * part of a figure, and no line is on two pages. The last page can be partly
- * empty.
+ * The first row shown after scrolling the reply up (dir -1) or down (+1) by
+ * half a page, or a little less, as a page starts with a whole row. A figure
+ * is one row: a scroll stops at its start, and takes all of it if it is higher
+ * than half a page. So each figure is whole on some page. The last page can be
+ * partly empty.
  */
 export function scrollTarget(first: number, dir: -1 | 1, rows: Row[], height: number): number {
-  if (dir < 0) return pageStartBefore(rows, first, height)
-  let end = pageEnd(rows, first, height)
-  return end < rows.length ? end : first
+  if (dir < 0) return pageStartBefore(rows, first, height / 2)
+  return pageEnd(rows, first, height) < rows.length ? pageEnd(rows, first, height / 2) : first
 }
 
 /** An empty row below the reply, about a line high. */
@@ -121,7 +138,7 @@ export function lastPage(rows: Row[], height: number): number {
 /** The reply's rows, and blank ones below it as far as the ink goes. */
 function filledRows(reply: Row[], inkEnd: number): Row[] {
   let rows = [...reply]
-  for (let sum = rowsHeight(rows, 0, rows.length); RESPONSE.full.y + sum < inkEnd; sum += BLANK.h) rows.push(BLANK)
+  for (let sum = rowsHeight(rows, 0, rows.length); sum < inkEnd; sum += BLANK.h) rows.push(BLANK)
   return rows
 }
 
@@ -131,7 +148,7 @@ export function lastFilledPage(reply: Row[], inkEnd: number): number {
 }
 
 /**
- * The rows that the scroll buttons page by: those of the reply, and blank ones
+ * The rows that the scroll buttons go through: those of the reply, and blank ones
  * below it. In the full view, there is always a blank page to write on below
  * the last text or ink. In the standard view, there are blank rows only to
  * reach ink that was made in the full view.
@@ -149,21 +166,19 @@ export function pageRows(reply: Row[], view: PageView, inkEnd: number, first: nu
     for (; blank >= BLANK.h; blank -= BLANK.h) rows.push(BLANK)
   } else {
     rows = [...reply]
-    let shown = () => rowsHeight(rows, 0, lastPage(rows, height)) + MARKS.standard.y + MARKS.standard.h
+    let shown = () => rowsHeight(rows, 0, lastPage(rows, height)) + STANDARD_END
     while (shown() < inkEnd) rows.push(BLANK)
   }
   while (rows.length <= first) rows.push(BLANK)
   return rows
 }
 
-/** The parts of the screen that change together, for the mirror's requestPush. The ink gives its own areas. */
-export const PARTS = {
-  /** The reply: all between the bar and the box with its outline, or all below the bar. */
-  reply: {
-    standard: { x: 0, y: BAR_H, w: PAGE_W, h: BOX.y - 8 - BAR_H },
-    full: { x: 0, y: BAR_H, w: PAGE_W, h: PAGE_H - BAR_H },
-  },
-  history: union(BUTTONS.undo, BUTTONS.redo)!,
-  scroll: union(BUTTONS.scrollUp, BUTTONS.scrollDown)!,
-  gauge: GAUGE,
-} satisfies Record<string, Rect | Record<PageView, Rect>>
+/** The parts of the screen that change together, for the mirror's requestPush. The ink and the status line give their own areas. */
+let parts = (view: PageView) => ({
+  /** The reply: all above the action bar, or all below it. */
+  reply: MARKS[view],
+  history: union(BUTTONS[view].undo, BUTTONS[view].redo)!,
+  scroll: union(BUTTONS[view].scrollUp, BUTTONS[view].scrollDown)!,
+  gauge: GAUGE[view],
+})
+export const PARTS = { standard: parts("standard"), full: parts("full") }

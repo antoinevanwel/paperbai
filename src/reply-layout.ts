@@ -4,7 +4,8 @@
 
 import { breakLines, parseSvg, prepareText, type SvgDocument } from "@solidrt/core"
 import type { TextureId } from "@solidrt/core/gpu"
-import { RESPONSE, type Row, type PageView } from "./layout.ts"
+import type { Rect } from "remlink/rect"
+import { RESPONSE, STATUS, type Row, type PageView } from "./layout.ts"
 import { splitReply, svgLabels, type SvgLabel } from "./reply-format.ts"
 
 export type Reply =
@@ -32,7 +33,26 @@ export function writable(reply: Reply, view: PageView): boolean {
   return reply.kind === "text" || (view === "full" && reply.kind !== "thinking")
 }
 
+/** The line of text below the action bar, when there is no reply to show. */
+export function statusLine(reply: Reply): string | null {
+  if (reply.kind === "thinking") return reply.label ?? "Thinking…"
+  if (reply.kind === "empty") return "Write your message, then tap send."
+  if (reply.kind === "error") return `Something went wrong: ${reply.text}`
+  return null
+}
+
+/** The part of the screen that the status line covers, or null without one. */
+export function statusArea(reply: Reply, view: PageView): Rect | null {
+  let text = statusLine(reply)
+  if (text === null) return null
+  let at = STATUS[view]
+  return { ...at, h: Math.min(at.h, Math.ceil(breakLines(prepareText(text, statusFont(reply)), at.w).totalHeight)) }
+}
+
 export const FONT = { fontFamily: "serif", fontSize: 32, lineHeight: 1.35 } as const
+
+/** An error is as black as a reply, the other status lines are hints. */
+export const statusFont = (reply: Reply) => ({ ...FONT, fontStyle: reply.kind === "error" ? ("normal" as const) : ("italic" as const) })
 
 /** Space above and below a drawing. */
 const FIGURE_GAP = 24
@@ -51,8 +71,8 @@ export const CAPTION_GAP = 12
 export type PlacedLabel = SvgLabel & { top: number }
 
 export type Block =
-  /** `gap`: blank space above, included in `height`. */
-  | { kind: "text"; text: string; placeholder: boolean; gap: number; height: number }
+  /** `note`: a line in place of a picture or drawing. `gap`: blank space above, included in `height`. */
+  | { kind: "text"; text: string; note: boolean; gap: number; height: number }
   | { kind: "svg"; doc: SvgDocument; labels: PlacedLabel[]; w: number; h: number; height: number }
   | { kind: "picture"; texture: TextureId; caption: string; w: number; h: number; height: number }
 
@@ -60,7 +80,7 @@ export type ReplyLayout = { blocks: Block[]; rows: Row[] }
 
 let cached: { reply: Reply; layout: ReplyLayout } | null = null
 
-/** The reply's blocks and rows. The last one is kept, since the page and the scroll buttons ask for the same reply. */
+/** The reply's blocks and rows: none if it is only a status line. The last one is kept, since the page and the scroll buttons ask for the same reply. */
 export function replyLayout(reply: Reply): ReplyLayout {
   if (cached?.reply !== reply) cached = { reply, layout: measure(reply) }
   return cached.layout
@@ -69,22 +89,19 @@ export function replyLayout(reply: Reply): ReplyLayout {
 function measure(reply: Reply): ReplyLayout {
   let blocks: Block[] = []
   let rows: Row[] = []
-  let addText = (text: string, placeholder: boolean) => {
+  let addText = (text: string, note = false) => {
     // Two text blocks in a row (a note for a missing picture, then prose) are a blank line apart, like paragraphs.
     let gap = blocks.at(-1)?.kind === "text" ? FONT.fontSize * FONT.lineHeight : 0
     if (gap) rows.push({ h: gap })
-    let lines = breakLines(prepareText(text, { ...FONT, fontStyle: placeholder ? "italic" : "normal" }), REPLY_W)
+    let lines = breakLines(prepareText(text, { ...FONT, fontStyle: note ? "italic" : "normal" }), REPLY_W)
     for (let i = 0; i < lines.length; i++) rows.push({ h: (i + 1 < lines.length ? lines.y[i + 1] : lines.totalHeight) - lines.y[i] })
-    blocks.push({ kind: "text", text, placeholder, gap, height: gap + lines.totalHeight })
+    blocks.push({ kind: "text", text, note, gap, height: gap + lines.totalHeight })
   }
 
-  if (reply.kind === "thinking") addText(reply.label ?? "Thinking…", true)
-  else if (reply.kind === "empty") addText("Write your message, then tap send.", true)
-  else if (reply.kind === "error") addText(`Something went wrong: ${reply.text}`, false)
-  else {
+  if (reply.kind === "text") {
     for (let seg of splitReply(reply.text)) {
       if (seg.kind === "text") {
-        addText(seg.text, false)
+        addText(seg.text)
         continue
       }
       let loaded: ReplyImage | undefined = seg.kind === "image" ? reply.images?.[seg.url] : undefined
