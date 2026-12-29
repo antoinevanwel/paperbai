@@ -14,7 +14,7 @@ export type Reply =
   | { kind: "text"; text: string; images?: Record<string, ReplyImage> }
   | { kind: "error"; text: string }
 
-/** A web picture as loaded: a texture (already shrunk to fit), an SVG document, or why it failed. */
+/** A web picture as loaded: a texture (already shrunk to fit), an SVG document, or why it failed (a sentence, shown on the page). */
 export type ReplyImage =
   | { kind: "bitmap"; texture: TextureId; width: number; height: number }
   | { kind: "svg"; src: string }
@@ -78,8 +78,10 @@ function measure(reply: Reply): ReplyLayout {
       let loaded: ReplyImage | undefined = seg.kind === "image" ? reply.images?.[seg.url] : undefined
       if (seg.kind === "image" && loaded?.kind !== "svg") {
         if (loaded?.kind !== "bitmap") {
-          if (loaded) console.warn(`[chat] image not shown (${seg.url}): ${loaded.message}`)
-          addText(seg.alt ? `(Image not shown: ${seg.alt})` : "(There was an image here that could not be shown.)", true)
+          // Not among the loaded ones: images.ts loads only the first few of a reply.
+          let reason = loaded?.message ?? "There are too many images in this reply."
+          let name = seg.alt.replace(/[.\s]+$/, "")
+          addText(name ? `(Image not shown: ${name}. ${reason})` : `(Image not shown. ${reason})`, true)
           continue
         }
         let caption = seg.alt

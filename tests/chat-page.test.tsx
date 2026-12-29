@@ -83,10 +83,10 @@ test("a picture is drawn full width with its caption under it", async app => {
   }
   let reply = (texture: TextureId): Reply => ({
     kind: "text",
-    text: "Look:\n\n![A gray rectangle](https://example.org/gray.png)\n\n![Missing](https://example.org/404.png)\n\nThat is all.",
+    text: "Look:\n\n![A gray rectangle](https://example.org/gray.png)\n\n![Missing](https://example.org/404.png)\n\n![Extra](https://example.org/extra.png)\n\nThat is all.",
     images: {
       "https://example.org/gray.png": { kind: "bitmap", texture, width: 300, height: 200 },
-      "https://example.org/404.png": { kind: "error", message: "HTTP 404" },
+      "https://example.org/404.png": { kind: "error", message: "The address does not work: HTTP 404." },
     },
   })
   let root = await app.mount(() => <Page reply={reply(gray())} scroll={0} />)
@@ -102,6 +102,8 @@ test("a picture is drawn full width with its caption under it", async app => {
   expect(Math.abs(mid[0] - 128) <= 2).toBe(true)
   let caption = root.find({ text: "A gray rectangle" }).box
   expect(caption.y > pic.y + pic.height).toBe(true)
-  expect(root.find({ text: "(Image not shown: Missing)" }).visible).toBe(true)
+  expect(root.find({ text: "(Image not shown: Missing. The address does not work: HTTP 404.)" }).visible).toBe(true)
+  // Not in `images`: over the maximum for one reply.
+  expect(root.find({ text: "(Image not shown: Extra. There are too many images in this reply.)" }).visible).toBe(true)
   expect(root.find({ text: "That is all." }).visible).toBe(true)
 }, { size: [PAGE_W / 2, PAGE_H / 2] })

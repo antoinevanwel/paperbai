@@ -61,7 +61,9 @@ A reply can contain:
 - Drawings, as SVG. The SVG parser of SolidRT ignores text, so
   `src/reply-format.ts` reads the labels and the page draws them.
 - Pictures from the web, as `![caption](address)`. The app loads a maximum of 4
-  pictures before it shows the reply.
+  pictures before it shows the reply. If a download takes more than 15 seconds,
+  the app tries one more time. If the app cannot show a picture, the page shows a
+  line with the reason.
 
 ## Source files
 
