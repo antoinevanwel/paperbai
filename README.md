@@ -70,6 +70,7 @@ rm-ssh-over-wlan off
 | `bun run dev` | Starts the dev server and the app. |
 | `bun run check` | Builds the app and checks the types. |
 | `bun run test` | Runs the tests. Do not use `bun test`. |
+| `bun run okf` | Makes the list of bugs and open issues in `okf/index.md`. |
 | `bun run pack` | Makes a standalone build in `dist/`. |
 
 ## License

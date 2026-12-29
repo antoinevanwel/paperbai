@@ -40,7 +40,8 @@
     "client": "sol client",
     "android": "sol android",
     "check": "sol check",
-    "test": "sol test"
+    "test": "bun run okf --check && sol test",
+    "okf": "bun scripts/build-okf-index.ts"
   },
   "dependencies": {
     "@solidjs/signals": "2.0.6",

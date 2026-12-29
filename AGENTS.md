@@ -139,3 +139,13 @@ a `RangeError`. `localeCompare` ignores its locale arguments.
 - Tests: `bun run sol test` or `bun run test` (not `bun test`, which is Bun's
   own runner and cannot load them). They live in tests/; to write one, see
   the test entry under "Read before you".
+
+## Bugs and open issues
+
+They are in `okf/`, one file each. The rules are in `okf/README.md`.
+
+- Before you work on a bug, read `okf/index.md`. `okf/done/` tells what was tried
+  before.
+- When you find a bug that you do not fix now, add it. A bug in SolidRT or remlink
+  goes in `okf/upstream/`.
+- After you add or move a file, run `bun run okf`.
