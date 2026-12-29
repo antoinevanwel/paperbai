@@ -1,62 +1,78 @@
-// A picture from the web, made ready for the page: decoded, flattened onto
-// white (the page is white, and the tablet has no alpha), and shrunk to fit
-// the size it is drawn at by averaging, so a large photo does not alias. Pure;
-// the app calls it in an isolate (picture-worker.ts).
+// A picture from the web, made ready for the page in one pass on the GPU: shrunk
+// to the size it is drawn at, flattened onto white (the page is white, and the
+// tablet has no alpha), and made gray, as the tablet shows it.
 
+import {
+  compileFragmentProgram,
+  createRenderPipeline,
+  createShaderTarget,
+  createTexture,
+  destroyTexture,
+  glsl,
+  limits,
+  renderTarget,
+  type TextureId,
+} from "@solidrt/core/gpu"
 import { decodeImage } from "flux:image"
 
-export type Picture = { data: Uint8Array; width: number; height: number }
+export type Picture = { texture: TextureId; width: number; height: number }
 
-export function preparePicture(bytes: Uint8Array, maxWidth: number, maxHeight: number): Picture {
-  let img = decodeImage(bytes)
-  let src = img.data
-  // Premultiplied over white: c + 255 * (1 - a).
-  for (let i = 0; i < src.length; i += 4) {
-    let under = 255 - src[i + 3]
-    if (under === 0) continue
-    src[i] += under
-    src[i + 1] += under
-    src[i + 2] += under
-    src[i + 3] = 255
+// Each pixel is the average of the source pixels that it covers, each counted for
+// the part that it covers: <texture> reads only the pixels nearest to a point, so a
+// large photo would get jagged edges. The gray is the one of remlink (rgbaToGray).
+const PICTURE = glsl`
+uniform sampler2D uSource;
+
+void main() {
+  vec2 step = vec2(textureSize(uSource, 0)) / iResolution;
+  vec2 from = floor(vUV * iResolution) * step;
+  vec2 to = from + step;
+  ivec2 first = ivec2(from);
+  ivec2 end = min(ivec2(ceil(to)), textureSize(uSource, 0));
+  vec4 sum = vec4(0.0);
+  float covered = 0.0;
+  for (int y = first.y; y < end.y; y++) {
+    float h = min(to.y, float(y + 1)) - max(from.y, float(y));
+    for (int x = first.x; x < end.x; x++) {
+      float area = h * (min(to.x, float(x + 1)) - max(from.x, float(x)));
+      sum += area * texelFetch(uSource, ivec2(x, y), 0);
+      covered += area;
+    }
   }
-  let scale = Math.min(1, maxWidth / img.width, maxHeight / img.height)
-  if (scale >= 1) return { data: src, width: img.width, height: img.height }
-  return shrink(src, img.width, img.height, Math.max(1, Math.round(img.width * scale)), Math.max(1, Math.round(img.height * scale)))
+  vec4 color = sum / covered;
+  float gray = dot(color.rgb, vec3(0.299, 0.587, 0.114)) + (1.0 - color.a);
+  fragColor = vec4(vec3(gray), 1.0);
 }
+`
 
-/** Box-filter downscale: each output pixel is the average of the source pixels it covers. */
-export function shrink(src: Uint8Array, sw: number, sh: number, dw: number, dh: number): Picture {
-  let out = new Uint8Array(dw * dh * 4)
-  let sum = new Float64Array(dw * 4)
-  let count = new Float64Array(dw)
-  // Which output column each source column falls in.
-  let colOf = new Int32Array(sw)
-  for (let x = 0; x < sw; x++) colOf[x] = Math.min(dw - 1, Math.floor((x * dw) / sw))
-  let sy = 0
-  for (let y = 0; y < dh; y++) {
-    sum.fill(0)
-    count.fill(0)
-    let syEnd = Math.max(sy + 1, Math.min(sh, Math.round(((y + 1) * sh) / dh)))
-    for (; sy < syEnd; sy++) {
-      let row = sy * sw * 4
-      for (let x = 0; x < sw; x++) {
-        let c = colOf[x]
-        let i = row + x * 4
-        sum[c * 4] += src[i]
-        sum[c * 4 + 1] += src[i + 1]
-        sum[c * 4 + 2] += src[i + 2]
-        sum[c * 4 + 3] += src[i + 3]
-        count[c]++
-      }
-    }
-    let o = y * dw * 4
-    for (let c = 0; c < dw; c++) {
-      let n = count[c] || 1
-      out[o + c * 4] = sum[c * 4] / n
-      out[o + c * 4 + 1] = sum[c * 4 + 1] / n
-      out[o + c * 4 + 2] = sum[c * 4 + 2] / n
-      out[o + c * 4 + 3] = sum[c * 4 + 3] / n
-    }
+let pipeline: ReturnType<typeof createRenderPipeline> | undefined
+
+/**
+ * Decodes an image file into a texture that fits in the maximum size, and is never
+ * larger than the image. The caller destroys the texture. Throws when the file is not
+ * an image, or, with "limit" in the message, when it has too many pixels.
+ */
+export function pictureTexture(bytes: Uint8Array, maxWidth: number, maxHeight: number): Picture {
+  let image = decodeImage(bytes)
+  if (Math.max(image.width, image.height) > limits.maxTextureSize) {
+    throw new Error(`${image.width} x ${image.height} pixels is over the limit of the GPU`)
   }
-  return { data: out, width: dw, height: dh }
+  let scale = Math.min(1, maxWidth / image.width, maxHeight / image.height)
+  let width = Math.max(1, Math.round(image.width * scale))
+  let height = Math.max(1, Math.round(image.height * scale))
+  pipeline ??= createRenderPipeline(compileFragmentProgram(PICTURE, { label: "picture" }), { label: "picture" })
+  let source = createTexture(image.data, image.width, image.height, { autoFree: false, label: "picture-source" })
+  try {
+    // Manual, so it is drawn one time and stays as it is without its source.
+    let texture = createShaderTarget(pipeline, width, height, null, {
+      textures: { uSource: source },
+      render: "manual",
+      autoFree: false,
+      label: "picture",
+    })
+    renderTarget(texture)
+    return { texture, width, height }
+  } finally {
+    destroyTexture(source)
+  }
 }

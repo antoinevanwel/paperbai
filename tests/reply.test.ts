@@ -1,8 +1,6 @@
 import { test, expect } from "flux:test"
-import { encodeImage } from "flux:image"
 import { pageEnd, scrollTarget, shownHeight } from "../src/layout.ts"
 import { splitReply, svgLabels } from "../src/reply-format.ts"
-import { preparePicture, shrink } from "../src/picture.ts"
 import { formatTokens } from "../src/format.ts"
 
 test("token counts read short", () => {
@@ -76,20 +74,4 @@ test("splitReply finds markdown and <img> pictures, and leaves an <img> without 
     { kind: "image", url: "https://x.org/a.png?w=1&h=2", alt: "A & B" },
   ])
   expect(splitReply('See <img src="local.png"> here.')).toEqual([{ kind: "text", text: 'See <img src="local.png"> here.' }])
-})
-
-test("preparePicture flattens transparency onto white and shrinks to fit by averaging", () => {
-  // 4 x 2: left half black, right half fully transparent.
-  let data = new Uint8Array(4 * 2 * 4)
-  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) data.set([0, 0, 0, 255], (y * 4 + x) * 4)
-  let png = encodeImage({ data, width: 4, height: 2 })
-  let full = preparePicture(png, 100, 100)
-  expect([full.width, full.height]).toEqual([4, 2])
-  expect(Array.from(full.data.subarray(12, 16))).toEqual([255, 255, 255, 255]) // transparent -> white
-  let half = preparePicture(png, 2, 100)
-  expect([half.width, half.height]).toEqual([2, 1])
-  expect(Array.from(half.data)).toEqual([0, 0, 0, 255, 255, 255, 255, 255])
-  // Uneven ratios cover every source pixel once: a 3 -> 2 average of [0, 90, 180] gives [0..90] and [180].
-  let row = shrink(new Uint8Array([0, 0, 0, 255, 90, 90, 90, 255, 180, 180, 180, 255]), 3, 1, 2, 1)
-  expect(row.data[0] + row.data[4]).toBe(45 + 180)
 })

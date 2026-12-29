@@ -6,7 +6,6 @@
 
 import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js"
 import { encodeImage } from "flux:image"
-import { isolate } from "flux:isolate"
 import { createPageCapture, createTabletInput, createTabletMirror, type TabletLink } from "remlink/solidrt"
 import { errorText } from "./notice.ts"
 import { PAGE_H, PAGE_W } from "./page.ts"
@@ -18,7 +17,6 @@ import { formatTokens } from "./format.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
 import { BOX, lastFilledPage, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, STANDARD_END, TARGETS, type ButtonId, type PageView } from "./layout.ts"
 import { createInkSorter, erased, inBox, inkEnd, markArea } from "./marks.ts"
-import type * as PictureWorker from "./picture-worker.ts"
 import { replyLayout, statusArea, writable, type Reply } from "./reply-layout.ts"
 
 /** What the tablet says while Claude uses a tool. */
@@ -36,7 +34,6 @@ export type Chat = ReturnType<typeof createChat>
  * of text in the window. The chat disposes `claude`.
  */
 export function createChat({ link, claude, flash }: { link: TabletLink; claude: Claude; flash: (text: string) => void }) {
-  let pictures = isolate<typeof PictureWorker>("picture-worker")
   let [reply, setReplySignal] = createSignal<Reply>({ kind: "empty" })
   /** The reply's first shown row; every new reply starts at the top. */
   let [scroll, setScroll] = createSignal(0)
@@ -133,7 +130,6 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
 
   onSettled(() => () => {
     claude.dispose()
-    pictures.terminate()
   })
 
   function show(next: Reply) {
@@ -268,7 +264,7 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
       let images = undefined
       if (urls.length) {
         show({ kind: "thinking", label: urls.length === 1 ? "Fetching an image…" : "Fetching images…" })
-        images = await loadImages(urls, pictures)
+        images = await loadImages(urls)
         if (!current()) return freeImages({ kind: "text", text, images })
       }
       show({ kind: "text", text, images })

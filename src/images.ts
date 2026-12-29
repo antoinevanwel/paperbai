@@ -1,18 +1,16 @@
 // Loading the web pictures a reply links to, before the reply is shown: the
 // tablet gets one push with everything, not one per picture as each lands.
-// Each is fetched, decoded and shrunk to the size it is drawn at in an
-// isolate (picture-worker.ts), and uploaded as a texture; an SVG is kept as source and
-// drawn like Claude's own drawings. A failure is recorded, not thrown: the page
-// shows a note with the reason in its place.
+// Each is fetched and made into a gray texture of the size it is drawn at
+// (picture.ts); an SVG is kept as source and drawn like Claude's own drawings. A
+// failure is recorded, not thrown: the page shows a note with the reason in its
+// place.
 
-import { createTexture, destroyTexture } from "@solidrt/core/gpu"
-import type { Isolated } from "flux:isolate"
-import type * as PictureWorker from "./picture-worker.ts"
+import { destroyTexture } from "@solidrt/core/gpu"
 import { RESPONSE } from "./layout.ts"
+import { pictureTexture } from "./picture.ts"
 import { MAX_IMAGES, splitReply } from "./reply-format.ts"
 import { FIGURE_MAX_H, type Reply, type ReplyImage } from "./reply-layout.ts"
 
-type Pictures = Isolated<typeof PictureWorker>
 /**
  * `timedOut`: the download stalled, so the same address can work the next time.
  * `refused`: the site gets too many requests, so it must not get another one now.
@@ -32,19 +30,19 @@ export function imageUrls(text: string): string[] {
   return [...new Set(urls)].slice(0, MAX_IMAGES)
 }
 
-export async function loadImages(urls: string[], pictures: Pictures): Promise<Record<string, ReplyImage>> {
-  let loaded = await Promise.all(urls.map(url => loadImage(url, pictures)))
+export async function loadImages(urls: string[]): Promise<Record<string, ReplyImage>> {
+  let loaded = await Promise.all(urls.map(url => loadImage(url)))
   return Object.fromEntries(urls.map((url, i) => [url, loaded[i]]))
 }
 
-async function loadImage(url: string, pictures: Pictures): Promise<ReplyImage> {
+async function loadImage(url: string): Promise<ReplyImage> {
   let [first, ...others] = addressesOf(url)
-  let image = await loadOne(first, pictures)
+  let image = await loadOne(first)
   // A download that times out gets one more try: at the next address, or else at the same one.
-  if (image.timedOut) return loadOne(others[0] ?? first, pictures)
+  if (image.timedOut) return loadOne(others[0] ?? first)
   for (let address of others) {
     if (image.kind !== "error" || image.timedOut || image.refused) break
-    image = await loadOne(address, pictures)
+    image = await loadOne(address)
   }
   return image
 }
@@ -64,7 +62,7 @@ export function addressesOf(url: string): string[] {
   return [...["1280", "960"].map(width => `${base}/thumb/${folder}/${name}/${width}px-${name}${suffix}`), `${base}/${folder}/${name}`]
 }
 
-async function loadOne(url: string, pictures: Pictures): Promise<Loaded> {
+async function loadOne(url: string): Promise<Loaded> {
   let abort = new AbortController()
   let timer = setTimeout(() => abort.abort(), TIMEOUT_MS)
   let bytes: Uint8Array
@@ -94,13 +92,11 @@ async function loadOne(url: string, pictures: Pictures): Promise<Loaded> {
   if (type.includes("svg") || looksLikeSvg(bytes)) return { kind: "svg", src: new TextDecoder().decode(bytes) }
   try {
     // Shrunk to at most the size it can be drawn at on the page, in tablet pixels.
-    let pic = await pictures.preparePicture(bytes, Math.round(RESPONSE.standard.w), Math.round(FIGURE_MAX_H))
-    // Freed by freeImages when the reply is replaced, not by an owner: this runs after an await.
-    let texture = createTexture(pic.data, pic.width, pic.height, { autoFree: false, filter: "linear", mipmap: true })
-    return { kind: "bitmap", texture, width: pic.width, height: pic.height }
+    // Freed by freeImages when the reply is replaced.
+    return { kind: "bitmap", ...pictureTexture(bytes, Math.round(RESPONSE.standard.w), Math.round(FIGURE_MAX_H)) }
   } catch (e) {
-    // The decoder refuses a picture with too many pixels, however small its file is.
-    return failed(url, /memory limit/i.test(String(e)) ? TOO_LARGE : "The file could not be read as an image.", e)
+    // The decoder and the GPU refuse a picture with too many pixels, however small its file is.
+    return failed(url, /\blimit\b/i.test(String(e)) ? TOO_LARGE : "The file could not be read as an image.", e)
   }
 }
 

@@ -18,17 +18,20 @@ The app does something wrong, and it is not fixed.
 
 Open issues that are not bugs.
 
-- **[Large pictures are slow to prepare](backlog/large-pictures-are-slow.md)** (2026-12-30)
-  Decoding and shrinking a picture of 48 megapixels takes about 13 seconds,
-  without a time limit, and the reply waits for it.
 - **[Some Wikimedia files still load as originals](backlog/some-wikimedia-files-have-no-thumbnail-address.md)** (2026-12-30)
   The app knows the thumbnail address only for jpg, png, gif and svg, so other
   types load as original files, which Wikimedia limits.
+- **[The size limit of a picture comes late](backlog/the-size-limit-of-a-picture-comes-late.md)** (2026-12-30)
+  The app compares the size of a picture file with the maximum only after the
+  full download.
 
 ## Done
 
 Fixed bugs and closed issues.
 
+- **[Large pictures were slow to prepare](done/large-pictures-are-slow.md)** (2026-12-30)
+  Shrinking a picture in TypeScript took seconds; a shader does it now, and a
+  picture of 12 megapixels is ready in about 0.13 seconds.
 - **[Wikimedia pictures were not shown](done/wikimedia-refuses-original-files.md)** (2026-12-29)
   Pictures "timed out" because Wikimedia limits the downloads of original files;
   the app now gets thumbnails in a standard width.

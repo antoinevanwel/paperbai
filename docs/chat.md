@@ -121,6 +121,7 @@ A reply can contain:
   the app tries one more time. If the app cannot show a picture, the page shows a
   line with the reason. Wikimedia limits the downloads of original files, so the
   app gets the thumbnail of 1280 pixels instead.
+  A shader makes each picture gray and shrinks it to the size on the page.
 
 ## The window
 
@@ -153,4 +154,4 @@ runs. When it is complete, the app goes to `/`.
 | `pairing.ts` | The files with the key of the app and the key of the tablet. |
 | `claude.ts`, `prompt.ts` | The Claude process and its instructions. |
 | `reply-format.ts`, `reply-layout.ts` | The parts of a reply, and their sizes. |
-| `images.ts`, `picture.ts`, `picture-worker.ts` | The pictures from the web. |
+| `images.ts`, `picture.ts` | The pictures from the web. |
