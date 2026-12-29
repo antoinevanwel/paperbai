@@ -1,4 +1,5 @@
-// The chat screen as the tablet shows it: Claude's reply on top, and the
+// The chat screen as the tablet shows it: Claude's reply on top with the marks
+// that the pen made on it, and the
 // rounded input box below it with the icon buttons. The reply is prose,
 // drawings (inline SVG from Claude) and pictures, measured in reply-layout.ts.
 // A LAYOUT component (the reply is laid-out <text> that wraps), in the tablet's
@@ -11,7 +12,8 @@ import { Strokes } from "remlink/solidrt"
 import type { Chunk, Hover } from "remlink/strokes"
 import { PAGE_H, PAGE_W } from "./page"
 import type { ContextUsage } from "./claude.ts"
-import { BOX, BUTTONS, GAUGE, pageEnd, RESPONSE, rowsHeight } from "./layout.ts"
+import { BOX, BUTTONS, GAUGE, MARKS, pageEnd, RESPONSE, rowsHeight } from "./layout.ts"
+import type { Mark } from "./marks.ts"
 import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, type Block, type Reply } from "./reply-layout.ts"
 
 const INK = "#000000"
@@ -19,6 +21,9 @@ const DIMMED = "#b4b4b4"
 
 export type ChatPageProps = {
   reply: Reply
+  /** The ink on the reply. */
+  marks: Mark[]
+  /** All ink: the page shows what is in the box. */
   chunks: Chunk[]
   /** The stroke being drawn and the pen's position: for a window only, the tablet shows its own. */
   live?: Chunk | null
@@ -37,26 +42,17 @@ export function ChatPage(props: ChatPageProps) {
   let end = () => pageEnd(layout().rows, first(), RESPONSE.h)
   let scrolls = () => pageEnd(layout().rows, 0, RESPONSE.h) < layout().rows.length
   /** The buttons in the box, where the tablet draws no ink. */
-  let boxButtons = [grow(BUTTONS.send, 1), grow(BUTTONS.clear, 1)]
+  let boxButtons = [BUTTONS.send, BUTTONS.clear]
   return (
     <>
       <d-rect x={0} y={0} w={PAGE_W} h={PAGE_H} color="#ffffff" />
 
-      {/* Clipped to whole rows (text lines, drawings), so paging never shows half of one. */}
-      <view
-        position="absolute"
-        left={RESPONSE.x}
-        top={RESPONSE.y}
-        width={RESPONSE.w}
-        height={rowsHeight(layout().rows, first(), end())}
-        overflow="hidden"
-      >
-        <view y={-rowsHeight(layout().rows, 0, first())} width={RESPONSE.w} flexShrink={0} flexDirection="column">
-          <For each={layout().blocks}>{block => replyBlock(block)}</For>
-        </view>
-      </view>
+      <MarkedReply reply={props.reply} row={first()} marks={props.marks} live={props.live} hover={props.hover} />
 
+      <NoInk rect={BUTTONS.exit} />
       <Show when={scrolls()}>
+        <NoInk rect={BUTTONS.scrollUp} />
+        <NoInk rect={BUTTONS.scrollDown} />
         <ChevronIcon rect={BUTTONS.scrollUp} up={true} color={first() > 0 ? INK : DIMMED} />
         <ChevronIcon rect={BUTTONS.scrollDown} up={false} color={end() < layout().rows.length ? INK : DIMMED} />
       </Show>
@@ -65,7 +61,7 @@ export function ChatPage(props: ChatPageProps) {
       <view position="absolute" left={BOX.x} top={BOX.y} width={BOX.w} height={BOX.h} overflow="hidden">
         <d-view x={-BOX.x} y={-BOX.y}>
           <Strokes chunks={props.chunks} live={props.live} hover={props.hover} />
-          <For each={boxButtons}>{r => <d-rect x={r.x} y={r.y} w={r.w} h={r.h} color="#ffffff" />}</For>
+          <For each={boxButtons}>{rect => <NoInk rect={rect} />}</For>
         </d-view>
       </view>
       <d-rect x={BOX.x} y={BOX.y} w={BOX.w} h={BOX.h} radius={BOX.radius} drawStyle="stroke" strokeWidth={4} color={INK} />
@@ -77,6 +73,56 @@ export function ChatPage(props: ChatPageProps) {
       <NewChatIcon rect={BUTTONS.newChat} />
       <ExitIcon rect={BUTTONS.exit} />
       <Show when={props.context}>{context => <ContextGauge rect={GAUGE} context={context()} />}</Show>
+    </>
+  )
+}
+
+/** Covers the ink under a button, where the tablet draws none. */
+function NoInk(props: { rect: Rect }) {
+  let r = () => grow(props.rect, 1)
+  return <d-rect x={r().x} y={r().y} w={r().w} h={r().h} color="#ffffff" />
+}
+
+export type MarkedReplyProps = {
+  reply: Reply
+  /** The first row shown. */
+  row: number
+  marks: Mark[]
+  live?: Chunk | null
+  hover?: Hover | null
+}
+
+/** A page of the reply with the marks on it, where the screen has it. A LAYOUT component. */
+export function MarkedReply(props: MarkedReplyProps) {
+  let layout = createMemo(() => replyLayout(props.reply))
+  let top = () => rowsHeight(layout().rows, 0, props.row)
+  return (
+    <>
+      {/* Clipped to whole rows (text lines, drawings), so paging never shows half of one. */}
+      <view
+        position="absolute"
+        left={RESPONSE.x}
+        top={RESPONSE.y}
+        width={RESPONSE.w}
+        height={rowsHeight(layout().rows, props.row, pageEnd(layout().rows, props.row, RESPONSE.h))}
+        overflow="hidden"
+      >
+        <view y={-top()} width={RESPONSE.w} flexShrink={0} flexDirection="column">
+          <For each={layout().blocks}>{block => replyBlock(block)}</For>
+        </view>
+      </view>
+
+      {/* The ink, kept to where the tablet draws it. */}
+      <Show when={props.reply.kind === "text"}>
+        <view position="absolute" left={MARKS.x} top={MARKS.y} width={MARKS.w} height={MARKS.h} overflow="hidden">
+          <d-view x={-MARKS.x} y={-MARKS.y}>
+            <d-view y={-top()}>
+              <Strokes chunks={props.marks} />
+            </d-view>
+            <Strokes chunks={[]} live={props.live} hover={props.hover} />
+          </d-view>
+        </view>
+      </Show>
     </>
   )
 }

@@ -1,9 +1,9 @@
 // The chat app: the flow between the tablet and Claude, and the window with
 // the link's status, a copy of the tablet's screen, and the same buttons. The
-// tablet is the real interface: write in the box, tap Send, and the reply comes
-// back onto its screen (docs/chat.md).
+// tablet is the real interface: write in the box or on the last reply, tap Send,
+// and the reply comes back onto its screen (docs/chat.md).
 
-import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js"
 import { Button, SafeArea, Text, View } from "@solidrt/components"
 import { encodeImage } from "flux:image"
 import { isolate } from "flux:isolate"
@@ -14,11 +14,14 @@ import { PAGE_H, PAGE_W } from "./page"
 import { SetupPanel } from "./SetupPanel"
 import { createTablet } from "./tablet"
 import { PAGE_EDGE } from "./theme"
-import { BoxInk, ChatPage } from "./ChatPage"
-import { createClaude, hasClaude, toBase64, type Claude, type ContextUsage } from "./claude.ts"
+import type { Rect } from "remlink/rect"
+import type { Chunk } from "remlink/strokes"
+import { BoxInk, ChatPage, MarkedReply } from "./ChatPage"
+import { createClaude, hasClaude, toBase64, type Claude, type ContentBlock, type ContextUsage } from "./claude.ts"
 import { formatTokens } from "./format.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
-import { BOX, pageEnd, PARTS, RESPONSE, scrollTarget, targets, type ButtonId } from "./layout.ts"
+import { BOX, MARKS, pageEnd, PARTS, RESPONSE, rowsHeight, scrollTarget, targets, type ButtonId } from "./layout.ts"
+import { erased, inBox, markArea, marksOf, type Mark } from "./marks.ts"
 import type * as PictureWorker from "./picture-worker.ts"
 import { SYSTEM_PROMPT } from "./prompt.ts"
 import { replyLayout, type Reply } from "./reply-layout.ts"
@@ -27,6 +30,9 @@ const pictures = isolate<typeof PictureWorker>("picture-worker")
 
 /** What the tablet says while Claude uses a tool. */
 const TOOL_LABELS: Record<string, string> = { WebSearch: "Searching the web…", WebFetch: "Reading a web page…" }
+
+/** One message to Claude, and the size of its images. */
+type Message = { content: ContentBlock[]; bytes: number }
 
 /** `spawn` and `claude` replace the tablet and Claude in tests. */
 export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
@@ -42,13 +48,15 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     let { rows } = replyLayout(reply())
     return pageEnd(rows, 0, RESPONSE.h) < rows.length
   })
+  /** Only a reply can be marked, not what the page shows in its place. */
+  let markable = createMemo(() => reply().kind === "text")
 
   let input = createTabletInput({
     link,
     width: PAGE_W,
     height: PAGE_H,
     targets: () => targets(scrolls()),
-    inkArea: [BOX],
+    inkArea: () => (markable() ? [MARKS, BOX] : [BOX]),
     onTap: press,
   })
   let mirror = createTabletMirror({
@@ -63,6 +71,43 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
   })
   /** The box's ink alone: the image for Claude. */
   let boxImage = createPageCapture({ width: BOX.w, height: BOX.h })
+  /** A page of the reply with its marks: the other image for Claude. */
+  let replyImage = createPageCapture({ width: MARKS.w, height: MARKS.h })
+  let [imageRow, setImageRow] = createSignal(0)
+
+  /** The height of the reply above a row. */
+  let topOf = (row: number) => rowsHeight(replyLayout(untrack(reply)).rows, 0, row)
+  /** What each chunk is on the reply it was made on: it stays there when the reply is paged. */
+  let made = new WeakMap<Chunk, { reply: Reply; marks: Mark[] }>()
+  let strokes = createMemo(
+    () => {
+      let now = reply()
+      return input.finished().flatMap(chunk => {
+        let on = made.get(chunk)
+        if (!on) {
+          let row = untrack(scroll)
+          on = { reply: now, marks: now.kind === "text" ? marksOf(chunk, row, topOf(row)) : [] }
+          made.set(chunk, on)
+        }
+        return on.reply === now ? on.marks : []
+      })
+    },
+    // Ink in the box changes nothing here.
+    { equals: (a, b) => a.length === b.length && a.every((mark, i) => mark === b[i]) },
+  )
+  let marks = createMemo(() => erased(strokes()))
+
+  // The tablet's own eraser leaves white: the reply under it comes back.
+  let lastErased = createMemo(() => strokes().findLast(mark => mark.eraser))
+  createEffect(
+    lastErased,
+    mark => {
+      if (!mark) return
+      let area = markArea(mark)
+      mirror.requestPush({ ...area, y: area.y - topOf(mark.row) })
+    },
+    { defer: true },
+  )
 
   // Undo and redo turn gray or black with the first stroke, too: the tablet
   // draws the stroke, but not the icons.
@@ -73,7 +118,7 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
   /** Counts the conversations, so that a reply to an old one is dropped. */
   let chatId = 0
   /** The last message, until Claude answers it: its ink is gone, so an empty box sends it again. */
-  let unanswered: Uint8Array | null = null
+  let unanswered: Message | null = null
 
   onSettled(() => {
     tablet.start()
@@ -95,8 +140,8 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
   function press(id: ButtonId) {
     if (id === "send") send()
     else if (id === "clear") clear()
-    else if (id === "undo") mirror.requestPush(input.undo())
-    else if (id === "redo") mirror.requestPush(input.redo())
+    else if (id === "undo") pushInk(input.undo())
+    else if (id === "redo") pushInk(input.redo())
     else if (id === "newChat") newChat()
     else if (id === "scrollUp") scrollBy(-1)
     else if (id === "scrollDown") scrollBy(1)
@@ -111,10 +156,41 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
     mirror.requestPush(PARTS.reply)
   }
 
-  /** Empties the box, and drops a message that failed. */
+  /** Pushes ink that changed. On a reply with pages, it can be at another place than where it was made. */
+  function pushInk(area: Rect | null) {
+    mirror.requestPush(area)
+    if (area && scrolls() && area.y < MARKS.y + MARKS.h) mirror.requestPush(PARTS.reply)
+  }
+
+  /** Removes all ink, in the box and on the reply, and drops a message that failed. */
   function clear() {
     unanswered = null
-    mirror.requestPush(input.clear())
+    pushInk(input.clear())
+  }
+
+  let boxWritten = () => input.finished().some(inBox)
+
+  /** The pages of the reply that have marks, and the box if there is ink in it. */
+  async function takeMessage(): Promise<Message> {
+    let content: ContentBlock[] = []
+    let bytes = 0
+    let add = async (image: typeof boxImage) => {
+      let png = encodeImage(await image.capture())
+      bytes += png.length
+      content.push({ type: "image", source: { type: "base64", media_type: "image/png", data: toBase64(png) } })
+    }
+    let rows = [...new Set(marks().map(mark => mark.row))].sort((a, b) => a - b)
+    let box = boxWritten()
+    if (rows.length) content.push({ type: "text", text: "Your last reply, with my marks on it:" })
+    for (let row of rows) {
+      setImageRow(row)
+      await add(replyImage)
+    }
+    if (box) {
+      if (rows.length) content.push({ type: "text", text: "My message:" })
+      await add(boxImage)
+    }
+    return { content, bytes }
   }
 
   /** Forgets the conversation (Claude starts fresh on the next send) and empties the screen. */
@@ -130,19 +206,19 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
 
   async function send() {
     if (asking) return
-    let written = input.finished().length > 0
+    let written = marks().length > 0 || boxWritten()
     if (!written && !unanswered) return flash("Nothing written yet")
     asking = true
     let id = chatId
     let current = () => id === chatId
     try {
-      let png = written || !unanswered ? encodeImage(await boxImage.capture()) : unanswered
+      let message = written || !unanswered ? await takeMessage() : unanswered
       if (!current()) return
       if (written) clear()
-      unanswered = png
+      unanswered = message
       show({ kind: "thinking" })
       let t0 = performance.now()
-      let answer = await claude.ask([{ type: "image", source: { type: "base64", media_type: "image/png", data: toBase64(png) } }], tool => {
+      let answer = await claude.ask(message.content, tool => {
         let label = TOOL_LABELS[tool]
         let r = reply()
         if (current() && label && !(r.kind === "thinking" && r.label === label)) show({ kind: "thinking", label })
@@ -162,7 +238,7 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
       mirror.requestPush(PARTS.gauge)
       let seconds = ((performance.now() - t0) / 1000).toFixed(1)
       let tokens = answer.context ? `, context ${formatTokens(answer.context.used)} of ${formatTokens(answer.context.window)} tokens` : ""
-      flash(`Reply in ${seconds} s (${Math.round(png.length / 1024)} KB image${tokens})`)
+      flash(`Reply in ${seconds} s (${Math.round(message.bytes / 1024)} KB image${tokens})`)
     } catch (e) {
       if (current()) show({ kind: "error", text: errorText(e) })
     } finally {
@@ -173,6 +249,7 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
   let page = (inWindow: boolean) => (
     <ChatPage
       reply={reply()}
+      marks={marks()}
       chunks={input.finished()}
       live={inWindow ? input.live() : null}
       hover={inWindow ? input.hover() : null}
@@ -201,6 +278,12 @@ export function ChatScreen(props: { spawn?: Spawn; claude?: Claude }) {
       <boxImage.Capture>
         <BoxInk chunks={input.finished()} />
       </boxImage.Capture>
+      <replyImage.Capture>
+        <view position="absolute" left={-MARKS.x} top={-MARKS.y} width={PAGE_W} height={PAGE_H}>
+          <d-rect color="#ffffff" />
+          <MarkedReply reply={reply()} row={imageRow()} marks={marks()} />
+        </view>
+      </replyImage.Capture>
 
       <Show when={!tablet.setup()} fallback={setupPanel()}>
         <View layout={{ flex: 1, padding: 16, gap: 12 }}>

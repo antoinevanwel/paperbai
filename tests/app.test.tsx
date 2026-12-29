@@ -5,7 +5,7 @@ import { inRect } from "remlink/rect"
 import { fakeServer } from "remlink/testing"
 import { ChatScreen } from "../src/ChatScreen"
 import type { Answer, Claude, ContentBlock } from "../src/claude.ts"
-import { BOX, BUTTONS, PARTS, RESPONSE, type ButtonId } from "../src/layout.ts"
+import { BOX, BUTTONS, MARKS, PARTS, RESPONSE, type ButtonId } from "../src/layout.ts"
 import { grayOf, images, overlaps } from "./tablet"
 
 /** A Claude that answers when the test says so. */
@@ -52,6 +52,31 @@ async function setup(app: TestApp) {
   }
   return { ...ai, fake, root, session, down, up, stroke, center, tap, sent }
 }
+
+/** The images of a message, as readers of the gray at a point of the tablet's screen. */
+function pictures(content: ContentBlock[]) {
+  return content.flatMap(block => {
+    if (block.type !== "image") return []
+    let img = decodeImage(Uint8Array.from(atob(block.source.data), c => c.charCodeAt(0)))
+    let from = img.height === MARKS.h ? MARKS : BOX
+    expect([img.width, img.height]).toEqual([from.w, from.h])
+    return [{ from, gray: (x: number, y: number) => img.data[((y - from.y) * img.width + x - from.x) * 4] }]
+  })
+}
+
+/** The app with a reply on the tablet. */
+async function replied(app: TestApp, text: string) {
+  let s = await setup(app)
+  await s.stroke([300, 1400], [700, 1400])
+  await s.tap("send")
+  s.asked[0].answer(answer(text))
+  await app.settle()
+  s.sent()
+  return s
+}
+
+/** Enough for three pages. */
+const LONG = Array.from({ length: 60 }, (_, i) => `Line ${i}.`).join("\n")
 
 const answer = (text: string): Answer => ({ text, context: { used: 2300, window: 200000 } })
 
@@ -243,4 +268,135 @@ test("a picture in a reply is loaded and goes to the tablet with the text", asyn
   let reply = sent().filter(i => i.rect.h === PARTS.reply.h).at(-1)!
   let gray = await grayOf(reply)
   expect(gray(RESPONSE.x + RESPONSE.w / 2, RESPONSE.y + 43 + 24 + 200)).toBe(0)
+})
+
+test("the pen writes on the reply, but not on what is there without one", async app => {
+  let { session, stroke, tap, asked } = await setup(app)
+  let inks = () => {
+    let area = session.received.filter(f => f.type === "setInk").at(-1)
+    if (area?.type !== "setInk") throw new Error("no ink area")
+    return area.area.some(r => inRect(r, 700, 800)) && !area.area.some(r => inRect(r, BUTTONS.exit.x + 5, BUTTONS.exit.y + 5))
+  }
+  expect(inks()).toBe(false)
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  expect(inks()).toBe(false)
+  asked[0].answer(answer("Hello."))
+  await app.settle()
+  expect(inks()).toBe(true)
+})
+
+test("a marked reply goes to Claude with its marks, before the box", async app => {
+  let { stroke, tap, sent, asked } = await replied(app, "Hello there.")
+  await stroke([300, 800], [700, 800])
+  await stroke([300, 1500], [700, 1500])
+  sent()
+  await tap("send")
+  expect(asked[1].content.map(b => b.type)).toEqual(["text", "image", "text", "image"])
+  let [reply, box] = pictures(asked[1].content)
+  expect(reply.gray(500, 800)).toBe(0)
+  expect(reply.gray(500, 900)).toBe(255)
+  let dark = 0
+  for (let y = RESPONSE.y; y < RESPONSE.y + 60; y++) for (let x = RESPONSE.x; x < RESPONSE.x + 300; x++) if (reply.gray(x, y) < 128) dark++
+  expect(dark > 100).toBe(true) // the text is there
+  expect(box.gray(500, 1500)).toBe(0)
+  // The tablet has neither ink any more.
+  let pushed = sent()
+  for (let [x, y] of [[500, 800], [500, 1500]]) {
+    let last = pushed.filter(i => inRect(i.rect, x, y)).at(-1)!
+    expect((await grayOf(last))(x, y)).toBe(255)
+  }
+})
+
+test("without marks only the box is sent, and marks alone can be sent", async app => {
+  let { stroke, tap, asked } = await replied(app, "Hello there.")
+  await stroke([300, 1500], [700, 1500])
+  await tap("send")
+  expect(asked[1].content.map(b => b.type)).toEqual(["image"])
+  asked[1].answer(answer("Again."))
+  await app.settle()
+  await stroke([300, 800], [700, 800])
+  await tap("send")
+  expect(asked[2].content.map(b => b.type)).toEqual(["text", "image"])
+})
+
+test("a mark stays with its text on a long reply, and each marked page is sent", async app => {
+  let { stroke, tap, sent, asked } = await replied(app, LONG)
+  await stroke([600, 1000], [900, 1000])
+  sent()
+  await tap("scrollDown")
+  let page = await grayOf(sent().filter(i => i.rect.h === PARTS.reply.h).at(-1)!)
+  expect(page(700, 1000)).toBe(255) // not on the page that is there now
+  await stroke([600, 500], [900, 500])
+  await tap("scrollUp")
+  page = await grayOf(sent().filter(i => i.rect.h === PARTS.reply.h).at(-1)!)
+  expect(page(700, 1000)).toBe(0)
+  expect(page(700, 500)).toBe(255)
+  await tap("send")
+  let [first, second, ...more] = pictures(asked[1].content)
+  expect(more.length).toBe(0)
+  expect([first.gray(700, 1000), first.gray(700, 500)]).toEqual([0, 255])
+  expect([second.gray(700, 1000), second.gray(700, 500)]).toEqual([255, 0])
+})
+
+test("undo takes a mark away on another page than it was made on", async app => {
+  let { stroke, tap, sent, asked } = await replied(app, LONG)
+  await stroke([600, 1000], [900, 1000])
+  await tap("scrollDown")
+  await tap("undo")
+  await tap("scrollUp")
+  expect((await grayOf(sent().filter(i => i.rect.h === PARTS.reply.h).at(-1)!))(700, 1000)).toBe(255)
+  await tap("send")
+  expect(asked.length).toBe(1)
+})
+
+test("the eraser removes a mark, and the text under it comes back", async app => {
+  let { fake, stroke, sent } = await replied(app, "Hello there, this is a line of text.")
+  await stroke([80, 100], [700, 100])
+  sent()
+  fake.pen([[60, 100], [760, 100]].map(([x, y]) => ({ x, y, touching: true, eraser: true })))
+  await app.settle()
+  fake.pen([{ x: 760, y: 100, eraser: true }, { x: 760, y: 100, inRange: false }])
+  await app.settle()
+  let gray = await grayOf(sent().at(-1)!)
+  let dark = 0
+  for (let x = 80; x < 480; x++) if (gray(x, 100) < 128) dark++
+  expect(dark > 20 && dark < 300).toBe(true) // letters, and no line
+  expect(gray(680, 100)).toBe(255)
+})
+
+test("clear removes the marks too, and a failed send keeps them for the next", async app => {
+  let { stroke, tap, asked } = await replied(app, "Hello there.")
+  await stroke([300, 800], [700, 800])
+  await tap("clear")
+  await tap("send")
+  expect(asked.length).toBe(1)
+  await stroke([300, 800], [700, 800])
+  await tap("send")
+  asked[1].fail(new Error("no network"))
+  await app.settle()
+  await tap("send")
+  expect(asked.length).toBe(3)
+  expect(asked[2].content).toEqual(asked[1].content)
+})
+
+test("the pen writes beside the reply too, around the buttons there", async app => {
+  let { session, stroke, tap, sent, asked } = await replied(app, LONG)
+  let area = session.received.filter(f => f.type === "setInk").at(-1)
+  if (area?.type !== "setInk") throw new Error("no ink area")
+  let inks = (x: number, y: number) => area.area.some(r => inRect(r, x, y))
+  let x = BUTTONS.exit.x + BUTTONS.exit.w / 2
+  let up = BUTTONS.scrollUp
+  expect(inks(x, 500)).toBe(true)
+  for (let id of ["exit", "scrollUp", "scrollDown"] as const) expect(inks(x, BUTTONS[id].y + 5)).toBe(false)
+
+  // From between the buttons down over scroll up.
+  await stroke([up.x + 10, 500], [up.x + 10, up.y + 50])
+  await tap("scrollDown")
+  await tap("scrollUp")
+  let gray = await grayOf(sent().filter(i => i.rect.h === PARTS.reply.h).at(-1)!)
+  expect(gray(up.x + 10, 600)).toBe(0)
+  expect(gray(up.x + 10, up.y + 10)).toBe(255)
+  await tap("send")
+  expect(pictures(asked[1].content)[0].gray(up.x + 10, 600)).toBe(0)
 })

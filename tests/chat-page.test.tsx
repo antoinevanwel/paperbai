@@ -21,7 +21,7 @@ const REPLY: Reply = {
 function Page(props: { reply: Reply; scroll: number }) {
   return (
     <view label="page" width={PAGE_W / 2} height={PAGE_H / 2} designSize={[PAGE_W, PAGE_H]}>
-      <ChatPage reply={props.reply} chunks={[]} live={null} canUndo={false} canRedo={false} context={null} scroll={props.scroll} />
+      <ChatPage reply={props.reply} marks={[]} chunks={[]} live={null} canUndo={false} canRedo={false} context={null} scroll={props.scroll} />
     </view>
   )
 }

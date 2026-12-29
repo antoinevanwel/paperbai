@@ -29,6 +29,10 @@ const EXIT: Rect = { x: PAGE_W - EDGE - SIDE, y: EDGE, w: SIDE, h: SIDE }
 /** The reply text, kept clear of the exit button on its right. */
 export const RESPONSE = { x: MARGIN, y: MARGIN, w: EXIT.x - 16 - MARGIN, h: BOX.y - 60 - MARGIN }
 
+/** Where the pen can write on the reply: the full width, also around the exit and scroll buttons. */
+const MARKS_EDGE = 16
+export const MARKS: Rect = { x: MARKS_EDGE, y: MARKS_EDGE, w: PAGE_W - 2 * MARKS_EDGE, h: BOX.y - 20 - MARKS_EDGE }
+
 const SLOTS = 4
 
 /** One of the side column's equal slots, top to bottom. */

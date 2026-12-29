@@ -14,19 +14,37 @@ The screen is 1404 x 1872 pixels, in portrait. `src/layout.ts` has the geometry.
 | Bottom left | Undo, redo, new chat, and the context gauge. |
 | Bottom | The box to write in. Clear is in its top right corner, and Send in its bottom right corner. |
 
-The pen makes ink only in the box. The pen and a finger can tap the buttons.
+The pen makes ink in the box and on the reply. While there is no reply, it makes
+ink only in the box. The pen and a finger can tap the buttons.
 The hand that holds the pen does nothing.
+
+## Marks on the reply
+
+You can circle, underline or write on the reply, and ask about it. Write the
+question in the box, or on the reply itself.
+
+- The marks stay with the text when you scroll.
+- The eraser removes the marks, but not the reply. The tablet draws the eraser in
+  white, so the text below it comes back when the pen lifts.
+- Send removes the marks, because the next reply replaces the reply.
 
 ## The buttons
 
 | Button | Function |
 |---|---|
-| Send | Sends an image of the box to Claude, and clears the box. |
-| Clear | Removes the ink. |
-| Undo, redo | Removes the last stroke, or puts it back. |
+| Send | Sends the message to Claude, and removes the ink. |
+| Clear | Removes the ink in the box and on the reply. |
+| Undo, redo | Removes the last stroke in the box or on the reply, or puts it back. |
 | New chat | Starts a new conversation, and clears the screen. |
 | Scroll up, scroll down | Moves the reply by one page. One line stays for context. |
 | Exit | Disconnects. The UI of the tablet comes back. |
+
+A message has these parts, in this order:
+
+| Part | When |
+|---|---|
+| An image of the reply with the marks | One for each page that has marks. |
+| An image of the box | If there is ink in the box. |
 
 If Claude gives an error, the app keeps the message. Tap Send with an empty box to
 send it again. If you write a new message, or tap Clear, the app drops the old one.
@@ -71,6 +89,7 @@ A reply can contain:
 |---|---|
 | `ChatScreen.tsx` | The window, and the flow between the tablet and Claude. |
 | `ChatPage.tsx` | The screen of the tablet. |
+| `marks.ts` | The ink on the reply: its position, and the eraser. |
 | `layout.ts` | The geometry of the screen, and the pages of a long reply. |
 | `SetupPanel.tsx` | The window for the setup of a new tablet. |
 | `tablet.ts` | The steps of the setup, the link, and `settings.json`. |

@@ -2,7 +2,8 @@
 
 Talk to Claude in handwriting on a reMarkable 2. Write in the box on the
 tablet and tap Send. The answer of Claude comes back on the screen of the
-tablet, with drawings and pictures.
+tablet, with drawings and pictures. You can write on the answer, too: mark a part
+of it and ask about it.
 
 The app runs on your computer. It is a [SolidRT](https://solidrt.com) app. It
 uses [remlink](https://github.com/antoinevanwel/remlink) to connect to the
