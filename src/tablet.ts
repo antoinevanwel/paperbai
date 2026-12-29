@@ -17,9 +17,10 @@ export type Tablet = ReturnType<typeof createTablet>
 
 /**
  * Call it in a component body. For tests, `spawn` replaces the tablet, which
- * then needs no setup, and `wifi` replaces `findWifi`.
+ * then needs no setup, `wifi` replaces `findWifi`, and `installServer` replaces
+ * the installation of an update.
  */
-export function createTablet(options: { spawn?: Spawn; wifi?: typeof findWifi } = {}) {
+export function createTablet(options: { spawn?: Spawn; wifi?: typeof findWifi; installServer?: (host: string) => Promise<void> } = {}) {
   let wifi = options.wifi ?? (options.spawn ? null : findWifi)
   // Not a signal: connect() reads it at once, and a signal's write lands later.
   let settings: Settings = { useWifi: false, wifiAddress: null }
@@ -53,6 +54,18 @@ export function createTablet(options: { spawn?: Spawn; wifi?: typeof findWifi } 
     } catch (e) {
       console.warn(`[wifi] no address: ${e}`)
     }
+  }
+
+  /** Resolves to the version of the server at the next connection. Rejects when that fails; the link itself tries again. */
+  function nextServer(): Promise<string> {
+    return new Promise((resolve, reject) => {
+      let off = link.onStatus(s => {
+        if (s.state === "connecting") return
+        off()
+        if (s.state === "connected") resolve(s.hello.server)
+        else reject(new Error(s.state === "error" ? s.message : "The app was disconnected."))
+      })
+    })
   }
 
   /** The WiFi step of the setup. Without WiFi the app works by USB, so a failure is only a message. */
@@ -112,13 +125,17 @@ export function createTablet(options: { spawn?: Spawn; wifi?: typeof findWifi } 
       let s = link.status()
       return s.state === "connected" && s.hello.server !== SERVER_VERSION
     },
-    /** Installs this app's server, and starts it. */
+    /** Installs this app's server and starts it. Rejects when the tablet does not run it then. */
     async update() {
       let s = link.status()
-      if (s.state !== "connected") return
-      await install(s.host)
+      if (s.state !== "connected") throw new Error("The tablet is not connected.")
+      await (options.installServer ?? install)(s.host)
+      // Disconnected meanwhile, by the user: leave it so. The next connection starts the new server.
+      if (link.status().state === "idle") return
       link.disconnect()
       link.connect()
+      let server = await nextServer()
+      if (server !== SERVER_VERSION) throw new Error(`The tablet still has version ${server}.`)
     },
   }
 }

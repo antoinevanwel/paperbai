@@ -5,6 +5,7 @@ import { connect, generateKey } from "flux:ssh"
 import { command, which } from "flux:subprocess"
 import { fakeServer } from "remlink/testing"
 import { ChatScreen } from "../src/ChatScreen"
+import { LinkBar } from "../src/components/LinkBar"
 import { isPaired, pair, sshOptions } from "../src/pairing.ts"
 import { SetupPanel } from "../src/SetupPanel"
 import { createTablet, type Tablet } from "../src/tablet"
@@ -190,4 +191,69 @@ test("Update shows only for a server of another version", async app => {
   fake.sessions.at(-1)!.hello({ server: "0.7.0" })
   await app.settle()
   expect(root.find({ text: "Update tablet" }).visible).toBe(true)
+})
+
+test("an update is done only when the new server has started", async app => {
+  let { version } = await import("../node_modules/remlink/package.json")
+  let hello = { server: "0.7.0" }
+  let fake = fakeServer({ hello })
+  let installs: { done: () => void; fail: (e: Error) => void }[] = []
+  let results: string[] = []
+  let tablet!: Tablet
+  let root = await app.mount(() => {
+    tablet = createTablet({ spawn: fake.spawn, installServer: () => new Promise((done, fail) => void installs.push({ done, fail })) })
+    let onUpdate = () => tablet.update().then(() => void results.push("ok"), e => void results.push(e.message))
+    return (
+      <view flexDirection="row" width={600}>
+        <LinkBar tablet={tablet} onUpdate={onUpdate} />
+      </view>
+    )
+  })
+  await tablet.start()
+  await app.until(() => root.findAll({ text: "Update tablet" }).length > 0)
+  await app.frame()
+
+  await app.tap(root.find({ text: "Update tablet" }))
+  await app.frame(2) // not settle: the button has a spinner now
+  installs[0].fail(new Error("could not download"))
+  await app.settle()
+  expect(results).toEqual(["could not download"])
+
+  // The files are there, but the old server still answers.
+  await app.tap(root.find({ text: "Update tablet" }))
+  installs[1].done()
+  await app.until(() => results.length === 2)
+  expect(results[1]).toBe("The tablet still has version 0.7.0.")
+  await app.settle()
+
+  await app.tap(root.find({ text: "Update tablet" }))
+  await app.frame(2)
+  expect(results.length).toBe(2)
+  hello.server = version
+  installs[2].done()
+  await app.until(() => results.length === 3)
+  await app.settle()
+  expect(results[2]).toBe("ok")
+  expect(tablet.link.isConnected()).toBe(true)
+  expect(root.findAll({ text: "Update tablet" }).length).toBe(0)
+})
+
+test("a tablet that the user disconnects during an update stays disconnected", async app => {
+  let fake = fakeServer()
+  let installed!: () => void
+  let tablet!: Tablet
+  await app.mount(() => {
+    tablet = createTablet({ spawn: fake.spawn, installServer: () => new Promise(done => (installed = done)) })
+    return <view />
+  })
+  await tablet.start()
+  await app.until(() => tablet.link.isConnected())
+  let update = tablet.update()
+  tablet.link.disconnect()
+  await app.settle()
+  installed()
+  await update
+  await app.settle()
+  expect(tablet.link.status().state).toBe("idle")
+  expect(fake.sessions.length).toBe(1)
 })
