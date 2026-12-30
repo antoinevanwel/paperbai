@@ -73,8 +73,9 @@ export const MARKS = {
   full: { x: 0, y: ACTION_BAR_H, w: PAGE_W, h: PAGE_H - ACTION_BAR_H },
 } satisfies Record<PageView, Rect>
 
-/** The end of a standard page, from the top of the reply. */
-export const STANDARD_END = MARKS.standard.y + MARKS.standard.h - RESPONSE.standard.y
+/** The lowest place for ink on a page, from the top of its first row. */
+let inkBottom = (view: PageView) => MARKS[view].y + MARKS[view].h - RESPONSE[view].y
+export const INK_END = { standard: inkBottom("standard"), full: inkBottom("full") } satisfies Record<PageView, number>
 
 /**
  * The reply as a column of rows, top to bottom: each text line is a row, and
@@ -135,40 +136,18 @@ export function lastPage(rows: Row[], height: number): number {
   return pageStartBefore(rows, rows.length, height)
 }
 
-/** The reply's rows, and blank ones below it as far as the ink goes. */
-function filledRows(reply: Row[], inkEnd: number): Row[] {
-  let rows = [...reply]
-  for (let sum = rowsHeight(rows, 0, rows.length); sum < inkEnd; sum += BLANK.h) rows.push(BLANK)
-  return rows
-}
-
-/** The first row of the last page of the full view that the reply, or the ink on it, fills. */
-export function lastFilledPage(reply: Row[], inkEnd: number): number {
-  return lastPage(filledRows(reply, inkEnd), RESPONSE.full.h)
-}
-
 /**
  * The rows that the scroll buttons go through: those of the reply, and blank ones
- * below it. In the full view, there is always a blank page to write on below
- * the last text or ink. In the standard view, there are blank rows only to
- * reach ink that was made in the full view.
+ * below it only to reach ink that a page at the end of the reply does not show.
+ * So there is nothing to scroll to when all the text and ink is on the page.
  *
  * `inkEnd` is the lowest ink on the reply, in the reply's pixels (marks.ts), or
  * 0. `first` is the first row shown, which must be one of the rows.
  */
 export function pageRows(reply: Row[], view: PageView, inkEnd: number, first: number): Row[] {
-  let rows: Row[]
-  let height = RESPONSE[view].h
-  if (view === "full") {
-    rows = filledRows(reply, inkEnd)
-    // With one line or less, the page is as good as blank already.
-    let blank = rows.length > 1 ? height : height - rowsHeight(rows, 0, rows.length)
-    for (; blank >= BLANK.h; blank -= BLANK.h) rows.push(BLANK)
-  } else {
-    rows = [...reply]
-    let shown = () => rowsHeight(rows, 0, lastPage(rows, height)) + STANDARD_END
-    while (shown() < inkEnd) rows.push(BLANK)
-  }
+  let rows = [...reply]
+  let shown = () => rowsHeight(rows, 0, lastPage(rows, RESPONSE[view].h)) + INK_END[view]
+  while (shown() < inkEnd) rows.push(BLANK)
   while (rows.length <= first) rows.push(BLANK)
   return rows
 }

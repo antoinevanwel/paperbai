@@ -14,7 +14,7 @@ import type { Chunk } from "remlink/strokes"
 import { BoxInk, ReplyStrip, TabletPage } from "./components/tablet-page"
 import { toBase64, type Claude, type ContentBlock, type ContextUsage, type Readiness } from "./claude.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
-import { BOX, lastFilledPage, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, TARGETS, type ButtonId, type PageView } from "./layout.ts"
+import { BOX, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, TARGETS, type ButtonId, type PageView } from "./layout.ts"
 import { createInkSorter, erased, inBox, inkEnd, markArea } from "./marks.ts"
 import { replyLayout, statusArea, writable, type Reply } from "./reply-layout.ts"
 import { inkStrips, type Strip } from "./strips.ts"
@@ -172,11 +172,10 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
   /** Shows the reply from the same row in the other view, or from an earlier one if that would leave the page partly empty. */
   function setView(next: PageView) {
     setViewSignal(next)
-    let { rows } = replyLayout(reply())
-    let last = lastPage(pageRows(rows, "standard", lowest(), 0), RESPONSE.standard.h)
+    let last = lastPage(pageRows(replyLayout(reply()).rows, next, lowest(), 0), RESPONSE[next].h)
     // Ink from the box comes onto the page where the box was: the reply does not move under it.
-    if (next === "full") last = boxWritten() ? scroll() : lastFilledPage(rows, lowest())
-    if (scroll() > last) setScroll(last)
+    let stays = next === "full" && boxWritten()
+    if (scroll() > last && !stays) setScroll(last)
     moved = true
     mirror.requestPush("all")
   }

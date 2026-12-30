@@ -3,7 +3,7 @@ import { decodeImage, encodeImage } from "flux:image"
 import { serve } from "flux:http"
 import { file } from "flux:fs"
 import { theme } from "@solidrt/components"
-import { inRect } from "remlink/rect"
+import { inRect, type Rect } from "remlink/rect"
 import { fakeServer } from "remlink/testing"
 import { App } from "../src/app"
 import { storePairing } from "../src/pairing.ts"
@@ -615,6 +615,14 @@ test("the bar takes no ink, and a stroke into it ends at its edge", async app =>
   expect(Math.abs(dark - (y - 500)) < 12).toBe(true)
 })
 
+/** The darkest pixel of a button in the last image that has it. */
+async function darkest(sent: ReturnType<typeof images>, r: Rect) {
+  let gray = await grayOf(sent.filter(i => overlaps(i.rect, r)).at(-1)!)
+  let min = 255
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) min = Math.min(min, gray(x, y))
+  return min
+}
+
 test("scroll up and down are gray when there is nothing to scroll", async app => {
   let { stroke, tap, sent, asked } = await setup(app)
   await stroke([300, 1400], [700, 1400])
@@ -622,16 +630,21 @@ test("scroll up and down are gray when there is nothing to scroll", async app =>
   sent()
   asked[0].answer(answer(LONG))
   await app.settle()
-  let darkest = async (id: ButtonId) => {
-    let gray = await grayOf(sent().filter(i => overlaps(i.rect, BUTTONS.standard[id])).at(-1)!)
-    let r = BUTTONS.standard[id]
-    let min = 255
-    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) min = Math.min(min, gray(x, y))
-    return min
-  }
-  expect(await darkest("scrollDown")).toBe(0)
+  let scrollDown = BUTTONS.standard.scrollDown
+  expect(await darkest(sent(), scrollDown)).toBe(0)
   for (let i = 0; i < 5; i++) await tap("scrollDown")
-  expect((await darkest("scrollDown")) > 100).toBe(true)
+  expect((await darkest(sent(), scrollDown)) > 100).toBe(true)
+})
+
+test("scroll down is gray in the full view when the page shows the end of the reply", async app => {
+  // Too long for the standard view, but not for the full view.
+  let { tap, sent } = await replied(app, LONG.split("\n").slice(0, 30).join("\n"))
+  await tap("view")
+  expect((await darkest(sent(), BUTTONS.full.scrollDown)) > 100).toBe(true)
+  await tap("scrollDown")
+  expect(sent().length).toBe(0)
+  await tap("view")
+  expect(await darkest(sent(), BUTTONS.standard.scrollDown)).toBe(0)
 })
 
 test("the full view has no box, and ink on the full page", async app => {
@@ -721,28 +734,25 @@ test("ink that was in the box before the reply came goes to that reply in the fu
   expect(pictures(asked[1].content)[0].lines(500).length).toBe(1)
 })
 
-test("the full view scrolls to a blank page below the reply, and back to the end for the box", async app => {
+test("the full view scrolls to the end of the reply and no further, and takes ink there", async app => {
   let { stroke, tap, sent, asked } = await replied(app, LONG)
   await tap("view")
+  expect(await darkest(sent(), BUTTONS.full.scrollDown)).toBe(0)
   for (let i = 0; i < 4; i++) await tap("scrollDown")
-  let page = await grayOf(sent().filter(i => i.rect.h === PARTS.full.reply.h).at(-1)!)
+  let pushed = sent()
+  expect((await darkest(pushed, BUTTONS.full.scrollDown)) > 100).toBe(true)
+  // The last page has the end of the reply on it.
+  let page = await grayOf(pushed.filter(i => i.rect.h === PARTS.full.reply.h).at(-1)!)
   let dark = 0
-  for (let y = 300; y < 1800; y += 2) for (let x = 72; x < 400; x += 2) if (page(x, y) < 250) dark++
-  expect(dark).toBe(0)
-  await tap("view")
-  // The last page of the reply, not a blank one.
-  page = await grayOf(sent().at(-1)!)
-  for (let y = 300; y < 1100; y += 2) for (let x = 72; x < 400; x += 2) if (page(x, y) < 128) dark++
+  for (let y = MARKS.full.y; y < 1850; y++) for (let x = RESPONSE.full.x; x < 200; x++) if (page(x, y) < 128) dark++
   expect(dark > 100).toBe(true)
-  await tap("view")
-  for (let i = 0; i < 4; i++) await tap("scrollDown")
   await stroke([300, 1000], [700, 1000])
   await tap("undo")
   await tap("redo")
   await tap("send")
-  let images = pictures(asked[1].content)
-  expect(images.length).toBe(1)
-  expect(images[0].lines(500).length).toBe(1)
+  let found = pictures(asked[1].content)
+  expect(found.length).toBe(1)
+  expect(found[0].lines(500).length).toBe(1)
 })
 
 test("the full view fills the page with the reply, also from its end", async app => {

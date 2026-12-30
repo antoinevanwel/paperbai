@@ -1,6 +1,6 @@
 import { test, expect } from "flux:test"
 import type { Chunk } from "remlink/strokes"
-import { BOX, lastPage, MARKS as AREAS, pageRows, RESPONSE, rowsHeight, scrollTarget, STANDARD_END, type Row } from "../src/layout.ts"
+import { BOX, INK_END, lastPage, MARKS as AREAS, pageRows, RESPONSE, rowsHeight, scrollTarget, type Row } from "../src/layout.ts"
 import { createInkSorter, erased, inBox, inkEnd, marksOf, type InkPage, type Mark } from "../src/marks.ts"
 
 const MARKS = AREAS.standard
@@ -148,26 +148,27 @@ test("the lookup knows the stroke in progress by the view", () => {
 
 let lines = (n: number): Row[] => Array.from({ length: n }, () => ({ h: 43 }))
 
-test("the standard view has blank rows only to reach ink below the reply", () => {
-  expect(pageRows(lines(5), "standard", 0, 0).length).toBe(5)
-  // Ink at the end of the page is there without scrolling.
-  let bottom = STANDARD_END
-  expect(pageRows(lines(5), "standard", bottom, 0).length).toBe(5)
-  let rows = pageRows(lines(5), "standard", bottom + 500, 0)
-  let last = lastPage(rows, RESPONSE.standard.h)
-  expect(last > 0).toBe(true)
-  expect(rowsHeight(rows, 0, last) + bottom >= bottom + 500).toBe(true)
+test("there are blank rows only to reach ink below the reply", () => {
+  for (let view of ["standard", "full"] as const) {
+    let height = RESPONSE[view].h
+    expect(pageRows(lines(5), view, 0, 0).length).toBe(5)
+    // Ink at the end of the page is there without scrolling.
+    let bottom = INK_END[view]
+    expect(pageRows(lines(5), view, bottom, 0).length).toBe(5)
+    let rows = pageRows(lines(5), view, bottom + 500, 0)
+    let last = lastPage(rows, height)
+    expect(last > 0).toBe(true)
+    expect(rowsHeight(rows, 0, last) + bottom >= bottom + 500).toBe(true)
+  }
 })
 
-test("the full view always has a blank page below the text and the ink", () => {
-  let height = RESPONSE.full.h
-  // An empty page is that already.
-  expect(lastPage(pageRows(lines(1), "full", 0, 0), height)).toBe(0)
-  expect(lastPage(pageRows(lines(60), "full", 0, 0), height)).toBe(60)
-  let ink = inkEnd([pen(300, 1500, 400, 1500)])
-  let rows = pageRows(lines(1), "full", ink, 0)
-  let start = rowsHeight(rows, 0, lastPage(rows, height))
-  expect(start >= ink && start < ink + 43).toBe(true)
+test("there is nothing to scroll to when the page shows the end of the reply", () => {
+  for (let view of ["standard", "full"] as const) {
+    let height = RESPONSE[view].h
+    let fits = Math.floor(height / 43)
+    expect(scrollTarget(0, 1, pageRows(lines(fits), view, 0, 0), height)).toBe(0)
+    expect(scrollTarget(0, 1, pageRows(lines(fits + 1), view, 0, 0), height) > 0).toBe(true)
+  }
 })
 
 test("scrolling goes by half a page, and up goes back the same way", () => {
@@ -178,8 +179,9 @@ test("scrolling goes by half a page, and up goes back the same way", () => {
     let starts = [0]
     for (let next; (next = scrollTarget(starts.at(-1)!, 1, rows, height)) !== starts.at(-1); ) starts.push(next)
     expect(starts).toEqual(Array.from({ length: starts.length }, (_, i) => i * step))
-    // To the end of the reply, and in the full view to a blank page after it.
-    expect(starts.at(-1)! >= (view === "full" ? 60 : 60 - Math.floor(height / 43))).toBe(true)
+    // To the first page that shows the end of the reply, and no further.
+    let last = 60 - Math.floor(height / 43)
+    expect(starts.at(-1)! >= last && starts.at(-1)! < last + step).toBe(true)
     for (let i = starts.length - 1; i > 0; i--) expect(scrollTarget(starts[i], -1, rows, height)).toBe(starts[i - 1])
     expect(scrollTarget(0, -1, rows, height)).toBe(0)
   }

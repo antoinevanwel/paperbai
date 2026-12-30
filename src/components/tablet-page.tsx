@@ -46,7 +46,7 @@ export function TabletPage(props: TabletPageProps) {
   let boxed = () => props.view === "standard"
   let bar = () => ACTION_BAR[props.view]
   let buttons = () => BUTTONS[props.view]
-  // It belongs to the first page of the full view: the pages below it are blank to write on.
+  // It belongs to the first page of the full view: a page below it has only ink.
   let status = () => (boxed() || props.scroll === 0 ? statusLine(props.reply) : null)
   return (
     <>

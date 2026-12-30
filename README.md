@@ -67,7 +67,6 @@ There are two views:
 - To ask about a part of a reply, circle it, underline it or write on it. The ink
   stays with the text when you scroll or change the view.
 - The eraser removes ink. It does not remove the reply.
-- To get a blank page in the full-screen view, scroll down below the reply.
 - When you go to the full-screen view, the ink in the box becomes ink on the page.
   It stays on the page when you go back. Scroll down to see it.
 - Claude gets images of only the parts of the reply that have ink, and an image of
