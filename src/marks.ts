@@ -5,7 +5,7 @@
 // The eraser takes ink away, and never the reply under it: a white line, as in
 // the box, would cover the text. So its strokes cut the pen's lines.
 
-import { grow, inRect, union, type Rect } from "remlink/rect"
+import { grow, union, type Rect } from "remlink/rect"
 import { inkBox, type Chunk } from "remlink/strokes"
 import { BOX, MARKS, type PageView } from "./layout.ts"
 
@@ -114,11 +114,6 @@ export function inkEnd(marks: Mark[]): number {
   let end = 0
   for (let { points, width } of marks) for (let i = 1; i < points.length; i += 2) end = Math.max(end, points[i] + width / 2)
   return end
-}
-
-/** Whether there is ink of this chunk in the chat box. */
-export function inBox(chunk: Chunk): boolean {
-  return chunk.points.some((x, i) => i % 2 === 0 && inRect(BOX, x, chunk.points[i + 1]))
 }
 
 function erase(line: Mark, eraser: Mark): Mark[] {

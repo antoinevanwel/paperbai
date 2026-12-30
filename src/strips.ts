@@ -1,15 +1,17 @@
 // What Claude sees of a marked reply. The reply is one tall sheet, however it is
 // paged on the tablet, and Claude gets the strips of it that have ink: the full
-// width, with some lines above and below the ink. Pure.
+// width, with a little of the reply above and below the ink. A figure is cut off
+// there, also one with ink on it. Of the box, Claude gets only the height of the ink. Pure.
 
-import { MARKS, RESPONSE, rowsHeight, type Row } from "./layout.ts"
-import type { Mark } from "./marks.ts"
+import { BOX, MARKS, RESPONSE, rowsHeight, type Row } from "./layout.ts"
+import type { Chunk } from "remlink/strokes"
+import { erased, marksOf, type Mark } from "./marks.ts"
 
 /** A part of the reply over the full width of the screen, in the reply's pixels: whole numbers. */
 export type Strip = { top: number; height: number }
 
-/** What a strip shows of the reply above and below the ink: about two lines of text. Ink that is closer together than twice this is in one strip. */
-export const CONTEXT = 86
+/** What a strip shows of the reply above and below the ink, in pixels: at least two lines of text. Ink that is closer together than twice this is in one strip. */
+export const CONTEXT = 100
 /** The white around ink where there is no reply to show. */
 export const PADDING = 24
 /** The top of the sheet: the pen can write a little above the first line. */
@@ -19,7 +21,7 @@ export const MAX_HEIGHT = MARKS.full.h + 2 * PADDING
 
 type Span = { top: number; bottom: number }
 
-/** The strips with ink, from top to bottom. They do not overlap, and do not cut a line of text or a figure. */
+/** The strips with ink, from top to bottom. They do not overlap, and do not cut a line of text. */
 export function inkStrips(marks: Mark[], rows: Row[]): Strip[] {
   let edges = [0]
   for (let row of rows) edges.push(edges.at(-1)! + row.h)
@@ -30,9 +32,11 @@ export function inkStrips(marks: Mark[], rows: Row[]): Strip[] {
   for (let span of ink) {
     let top = span.top - CONTEXT
     let bottom = span.bottom + CONTEXT
-    // To whole rows, where there are rows.
-    if (top > 0 && top < end) top = edges.findLast(y => y <= top)!
-    if (bottom > 0 && bottom < end) bottom = edges.find(y => y >= bottom)!
+    // To whole lines of text, where there are lines.
+    let above = rows.findIndex((_, i) => edges[i] < top && top < edges[i + 1])
+    if (above >= 0 && !rows[above].figure) top = edges[above]
+    let below = rows.findIndex((_, i) => edges[i] < bottom && bottom < edges[i + 1])
+    if (below >= 0 && !rows[below].figure) bottom = edges[below + 1]
     let last = strips.at(-1)
     if (last && top <= last.bottom) {
       last.bottom = Math.max(last.bottom, bottom)
@@ -48,6 +52,15 @@ export function inkStrips(marks: Mark[], rows: Row[]): Strip[] {
       .filter(part => ink.some(span => span.top < part.bottom && span.bottom > part.top))
       .map(part => ({ top: Math.floor(part.top), height: Math.ceil(part.bottom) - Math.floor(part.top) }))
   })
+}
+
+/** The part of the box that has ink, from the top of the box, or null without ink. One pixel more on each side has the soft edge of the strokes. */
+export function boxStrip(chunks: Chunk[]): Strip | null {
+  let ink = erased(chunks.flatMap(chunk => marksOf(chunk, BOX, -BOX.y))).map(inkSpan)
+  if (!ink.length) return null
+  let top = Math.max(0, Math.floor(Math.min(...ink.map(span => span.top))) - 1)
+  let bottom = Math.min(BOX.h, Math.ceil(Math.max(...ink.map(span => span.bottom))) + 1)
+  return { top, height: bottom - top }
 }
 
 /** Cuts what is too high for one image: between two rows, and between the ink if possible. */

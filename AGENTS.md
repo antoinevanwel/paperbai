@@ -18,7 +18,7 @@ how the parts work.
 | `index.tsx` | The window. |
 | `app.tsx` | The routes, and the layout around the pages. |
 | `state.ts` | What the pages share: the link, the chat, and the notice. |
-| `routes/` | The pages: `/` connects to the tablet, `/setup` disconnects from it. |
+| `routes/` | The pages: `/` connects to the tablet, `/setup` disconnects from it, `/trace` shows what was sent. |
 | `chat.tsx` | The flow between the tablet and Claude. |
 | `components/tablet-page.tsx` | The screen of the tablet. |
 | `layout.ts` | The geometry of the screen, and the pages of a long reply. |
@@ -27,6 +27,7 @@ how the parts work.
 | `reply-format.ts`, `reply-layout.ts` | The parts of a reply, and their sizes. |
 | `images.ts`, `picture.ts` | The pictures from the web. |
 | `claude.ts`, `prompt.ts` | The Claude process and its instructions. |
+| `trace.ts` | Stands between the chat and Claude, and keeps what is sent and the transcriptions. |
 | `theme.ts` | The light and the dark colors of the window, and `theme.json`. |
 | `tablet.ts` | The steps of the setup, the link, and `settings.json`. |
 | `pairing.ts` | The files with the key of the app and the key of the tablet. |

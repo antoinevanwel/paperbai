@@ -230,12 +230,12 @@ function replyBlock(b: Block) {
   )
 }
 
-/** The box's ink alone on white, the box's size: the image Claude reads. DETACHED only. */
-export function BoxInk(props: { chunks: Chunk[] }) {
+/** The box's ink alone on white, over the height of the strip: the image Claude reads. DETACHED only. */
+export function BoxInk(props: { strip: Strip; chunks: Chunk[] }) {
   return (
     <>
-      <d-rect x={0} y={0} w={BOX.w} h={BOX.h} color="#ffffff" />
-      <d-view x={-BOX.x} y={-BOX.y}>
+      <d-rect x={0} y={0} w={BOX.w} h={props.strip.height} color="#ffffff" />
+      <d-view x={-BOX.x} y={-BOX.y - props.strip.top}>
         <Strokes chunks={props.chunks} />
       </d-view>
     </>

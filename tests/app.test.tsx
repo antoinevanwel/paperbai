@@ -7,7 +7,7 @@ import { inRect, type Rect } from "remlink/rect"
 import { fakeServer } from "remlink/testing"
 import { App } from "../src/app"
 import { storePairing } from "../src/pairing.ts"
-import type { Answer, Claude, ContentBlock, Readiness } from "../src/claude.ts"
+import type { Answer, Claude, ContentBlock, OnTool, Readiness } from "../src/claude.ts"
 import { ACTION_BAR, BOX, BUTTONS, MARKS, PARTS, RESPONSE, STATUS, type ButtonId, type PageView } from "../src/layout.ts"
 import { statusArea } from "../src/reply-layout.ts"
 import { PAGE_H, PAGE_W } from "../src/page.ts"
@@ -17,11 +17,11 @@ import { grayOf, images, overlaps, PAIRING } from "./tablet.ts"
 /** A Claude that answers when the test says so. `readiness.now` is what its check gives. */
 function fakeClaude() {
   let readiness: { now: Readiness } = { now: "ready" }
-  let asked: { content: ContentBlock[]; tool: (name: string) => void; answer: (a: Answer) => void; fail: (e: Error) => void }[] = []
+  let asked: { content: ContentBlock[]; tool: OnTool; answer: (a: Answer) => void; fail: (e: Error) => void }[] = []
   let chats = 1
   let claude: Claude = {
     check: async () => readiness.now,
-    ask: (content, onTool) => new Promise((answer, fail) => void asked.push({ content, tool: name => onTool?.(name), answer, fail })),
+    ask: (content, onTool) => new Promise((answer, fail) => void asked.push({ content, tool: (name, input) => onTool?.(name, input), answer, fail })),
     newChat: () => void chats++,
     dispose() {},
   }
@@ -137,10 +137,12 @@ test("written and sent, the box goes to Claude and the reply comes back to the t
   let block = asked[0].content[0]
   if (block.type !== "image") throw new Error("no image")
   let img = decodeImage(Uint8Array.from(atob(block.source.data), c => c.charCodeAt(0)))
-  expect([img.width, img.height]).toEqual([BOX.w, BOX.h])
-  let at = (x: number, y: number) => img.data[((y - BOX.y) * img.width + x - BOX.x) * 4]
-  expect(at(500, 1400)).toBe(0)
-  expect(at(500, 1500)).toBe(255)
+  // Only the height of the ink, without the white above and below it.
+  expect(img.width).toBe(BOX.w)
+  expect(img.height < 20).toBe(true)
+  let at = (x: number, y: number) => img.data[(y * img.width + x - BOX.x) * 4]
+  let middle = Math.floor(img.height / 2)
+  expect([at(500, middle), at(200, middle), at(500, 0), at(500, img.height - 1)]).toEqual([0, 255, 255, 255])
   expect(root.findAll({ text: "Thinking…" }).some(n => n.visible)).toBe(true)
 
   asked[0].tool("WebSearch")
@@ -496,8 +498,8 @@ test("a marked reply goes to Claude with its marks, before the box", async app =
   expect(reply.lines(600).length).toBe(1)
   expect(reply.text() > 100).toBe(true)
   expect(reply.height < 300).toBe(true) // and not the blank page below it
-  expect(box.height).toBe(BOX.h)
-  expect(box.gray(500, 1500 - BOX.y)).toBe(0)
+  expect(box.height < 20).toBe(true)
+  expect(box.gray(500, Math.floor(box.height / 2))).toBe(0)
   // The tablet has neither ink any more.
   let pushed = sent()
   for (let [x, y] of [[500, 120], [500, 1500]]) {
@@ -929,7 +931,7 @@ test("the eraser on the status line does not remove it, and the line is not sent
   await stroke([300, 1500], [700, 1500])
   await tap("send")
   let [box] = pictures(asked[0].content)
-  for (let x = 72; x < 600; x++) expect(box.gray(x, y - BOX.y)).toBe(255)
+  expect(box.height < 20).toBe(true)
 })
 
 test("a mark stays on its line when the view changes, and undo removes it there", async app => {
@@ -959,4 +961,87 @@ test("the conversation stays when the window shows the setup, and back connects 
   let gray = await grayOf(images(fake.sessions[1])[0])
   let line = Array.from({ length: 300 }, (_, i) => gray(RESPONSE.standard.x + i, LINE))
   expect(line.some(g => g < 128)).toBe(true)
+})
+
+test("the trace shows each message to Claude with its image, its web requests and the transcription", async app => {
+  let { root, stroke, tap, asked } = await setup(app)
+  let shows = (text: string | RegExp) => root.findAll({ text }).some(n => n.visible)
+  await app.link("/trace")
+  await app.settle()
+  expect(shows(/^Nothing sent yet/)).toBe(true)
+  await stroke([300, 1400], [700, 1600])
+  await tap("send")
+  await app.settle()
+  let block = asked[0].content[0]
+  if (block.type !== "image") throw new Error("no image")
+  let png = Uint8Array.from(atob(block.source.data), c => c.charCodeAt(0))
+  let sent = decodeImage(png)
+  expect(shows(`${sent.width} × ${sent.height} pixels, ${Math.max(1, Math.round(png.length / 1024))} KB`)).toBe(true)
+  let image = root.find({ label: "sent image" }).box!
+  expect(Math.abs(image.width / image.height - sent.width / sent.height) < 0.05).toBe(true)
+  expect(shows("Waiting for the reply…")).toBe(true)
+
+  asked[0].tool("WebSearch", { query: "weather today" })
+  asked[0].tool("WebFetch", { url: "https://example.com/weather" })
+  asked[0].answer(answer("<transcript>\nHow is the weather?\n</transcript>\n\nIt rains."))
+  await app.settle()
+  expect([shows("Web search: weather today"), shows("Web page: https://example.com/weather")]).toEqual([true, true])
+  expect([shows("Transcription"), shows("How is the weather?")]).toEqual([true, true])
+
+  // The next message comes above it, and an error shows.
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  asked[1].fail(new Error("overloaded"))
+  await app.settle()
+  expect(shows("Failed: overloaded")).toBe(true)
+  expect(root.findAll({ text: /^Sent to Claude at/ }).length).toBe(2)
+  let y = (text: string) => root.find({ text }).box!.y
+  expect(y("Failed: overloaded") < y("How is the weather?")).toBe(true)
+})
+
+test("the trace has the pictures that the app loads, and its own message about one that failed", async app => {
+  let { root, at, server } = await missingPicture(app)
+  await app.link("/trace")
+  await app.settle()
+  server.close()
+  let all = (text: string | RegExp) => root.findAll({ text }).length
+  expect([all(`Picture: ${at("/good-1.png")}`), all(`Picture: ${at("/gone.png")}`)]).toEqual([1, 1])
+  expect(all(/^From the app: these pictures/)).toBe(1)
+})
+
+test("the way back from the trace does not connect a tablet that the user disconnected", async app => {
+  let { root, fake, tap } = await setup(app)
+  await tap("exit")
+  await app.input([{ type: "pointer", action: "move", x: 0, y: 0 }])
+  await app.settle()
+  await app.tap(root.find({ text: "Trace" }))
+  await app.settle()
+  await app.input([{ type: "pointer", action: "move", x: 0, y: 0 }])
+  await app.settle()
+  await app.tap(root.find({ text: "Back" }))
+  await app.settle()
+  expect(root.find({ text: "Not connected" }).visible).toBe(true)
+  expect(fake.sessions.length).toBe(1)
+})
+
+test("the trace goes to a new message, also when the user scrolled down", async app => {
+  let { root, stroke, tap, asked } = await setup(app)
+  await app.link("/trace")
+  let send = async (words: string) => {
+    await stroke([300, 1400], [700, 1400])
+    await tap("send")
+    asked.at(-1)!.answer(answer(`<transcript>${words}</transcript>\n\nYes.`))
+    await app.settle()
+  }
+  let list = () => root.find({ text: "Trace" }).box!
+  let y = (text: string) => root.find({ text }).box!.y
+  for (let i = 1; i <= 5; i++) await send(`Message ${i}`)
+  let top = y("Message 5")
+  await send("Message 6")
+  expect(Math.abs(y("Message 6") - top) < 1).toBe(true)
+  await app.input([{ type: "wheel", x: list().x + 20, y: top, deltaX: 0, deltaY: 300 }])
+  await app.settle()
+  expect(root.findAll({ text: "Message 6" }).some(n => n.visible && Math.abs(n.box!.y - top) < 1)).toBe(false)
+  await send("Message 7")
+  expect(Math.abs(y("Message 7") - top) < 1).toBe(true)
 })

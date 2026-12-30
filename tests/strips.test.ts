@@ -1,7 +1,7 @@
 import { test, expect } from "flux:test"
-import { MARKS, type Row } from "../src/layout.ts"
+import { BOX, MARKS, type Row } from "../src/layout.ts"
 import type { Mark } from "../src/marks.ts"
-import { CONTEXT, inkStrips, MAX_HEIGHT, PADDING, type Strip } from "../src/strips.ts"
+import { boxStrip, CONTEXT, inkStrips, MAX_HEIGHT, PADDING, type Strip } from "../src/strips.ts"
 
 const LINE = 43
 let lines = (n: number): Row[] => Array.from({ length: n }, () => ({ h: LINE }))
@@ -31,11 +31,19 @@ test("strips that overlap are one, and others stay apart, from top to bottom", (
   expect(bottom(far[0]) < far[1].top).toBe(true)
 })
 
-test("a figure is whole on a strip that has a part of it", () => {
-  let rows: Row[] = [...lines(20), { h: 600, figure: true }, ...lines(20)]
-  let from = 20 * LINE
-  let [strip] = inkStrips([ink(from + 300)], rows)
-  expect([strip.top <= from, bottom(strip) >= from + 600]).toEqual([true, true])
+test("a figure is cut off at the same distance from the ink, with ink on it or next to it", () => {
+  let rows: Row[] = [...lines(20), { h: 600, figure: true }, ...lines(3), { h: 500, figure: true }, ...lines(20)]
+  let first = { top: 20 * LINE, bottom: 20 * LINE + 600 }
+  let second = { top: first.bottom + 3 * LINE, bottom: first.bottom + 3 * LINE + 500 }
+  let around = (top: number) => ({ top: top - CONTEXT, height: 4 + 2 * CONTEXT })
+  // In the middle of the first figure.
+  expect(inkStrips([ink(first.top + 300)], rows)).toEqual([around(first.top + 300)])
+  // On the lines between the figures: a part of both.
+  expect(inkStrips([ink(first.bottom + 60)], rows)).toEqual([around(first.bottom + 60)])
+  // At the end of the second one: the lines below it are whole.
+  let [strip] = inkStrips([ink(second.bottom - 20)], rows)
+  expect(strip.top).toBe(second.bottom - 20 - CONTEXT)
+  expect(bottom(strip)).toBe(second.bottom + 2 * LINE)
 })
 
 test("a strip ends with the reply, or with the ink below it", () => {
@@ -63,4 +71,19 @@ test("a strip that is too high for one image is cut between lines and between in
   expect(marks.some(m => m.points[1] - 2 < strips[1].top && m.points[3] + 2 > strips[1].top)).toBe(false)
   // Ink without a gap is cut all the same.
   for (let strip of inkStrips([ink(0, 5000)], lines(20))) expect(strip.height <= MAX_HEIGHT + 1).toBe(true)
+})
+
+test("of the box only the height of the ink is sent, and one pixel around it", () => {
+  let pen = (...points: number[]): Mark => ({ points, width: 4, eraser: false })
+  let line = pen(300, BOX.y + 100, 400, BOX.y + 150)
+  expect(boxStrip([line])).toEqual({ top: 97, height: 56 })
+  expect(boxStrip([line, pen(500, BOX.y + 300, 500, BOX.y + 300)])).toEqual({ top: 97, height: 206 })
+  // Not outside the box.
+  expect(boxStrip([pen(300, 500, 300, BOX.y + 20)])).toEqual({ top: 0, height: 23 })
+  expect(boxStrip([pen(300, 500, 400, 500)])).toBe(null)
+  // Ink that was erased does not count.
+  let eraser = { points: [280, BOX.y + 300, 420, BOX.y + 300], width: 24, eraser: true }
+  let gone = pen(300, BOX.y + 300, 400, BOX.y + 300)
+  expect(boxStrip([line, gone, eraser])).toEqual({ top: 97, height: 56 })
+  expect(boxStrip([gone, eraser])).toBe(null)
 })

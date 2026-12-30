@@ -15,11 +15,11 @@ import { BoxInk, ReplyStrip, TabletPage } from "./components/tablet-page"
 import { toBase64, type Claude, type ContentBlock, type ContextUsage, type Readiness } from "./claude.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
 import { BOX, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, TARGETS, type ButtonId, type PageView } from "./layout.ts"
-import { createInkSorter, erased, inBox, inkEnd, markArea } from "./marks.ts"
+import { createInkSorter, erased, inkEnd, markArea } from "./marks.ts"
 import { otherPicturesRequest } from "./prompt.ts"
 import { otherPictures, replacePictures, splitTranscript } from "./reply-format.ts"
 import { replyLayout, statusArea, writable, type Reply, type ReplyImage } from "./reply-layout.ts"
-import { inkStrips, type Strip } from "./strips.ts"
+import { boxStrip, inkStrips, type Strip } from "./strips.ts"
 
 /** What the tablet says while Claude uses a tool. */
 const TOOL_LABELS: Record<string, string> = { WebSearch: "Searching the web…", WebFetch: "Reading a web page…" }
@@ -33,9 +33,15 @@ export type Chat = ReturnType<typeof createChat>
 
 /**
  * Call it in a component body, and mount its `Captures`. `flash` shows a line
- * of text in the window. The chat disposes `claude`.
+ * of text in the window. `onPictures` gets the addresses of the pictures that
+ * the chat is about to load. The chat disposes `claude`.
  */
-export function createChat({ link, claude, flash }: { link: TabletLink; claude: Claude; flash: (text: string) => void }) {
+export function createChat({ link, claude, flash, onPictures }: {
+  link: TabletLink
+  claude: Claude
+  flash: (text: string) => void
+  onPictures: (urls: string[]) => void
+}) {
   let [reply, setReplySignal] = createSignal<Reply>({ kind: "empty" })
   /** The reply's first shown row; every new reply starts at the top. */
   let [scroll, setScroll] = createSignal(0)
@@ -63,8 +69,8 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
       flash(`The tablet does not show the last change: ${e.message}`)
     },
   })
-  /** The box's ink alone: the image for Claude. */
-  let boxImage = createPageCapture({ width: BOX.w, height: BOX.h })
+  /** The box's ink alone: the image for Claude. Without ink nothing captures it. */
+  let boxImage = createPageCapture(() => ({ width: BOX.w, height: boxPart().height }))
   /** A strip of the reply with its marks: the other image for Claude. */
   let [strip, setStrip] = createSignal<Strip>({ top: 0, height: 1 })
   let replyImage = createPageCapture(() => ({ width: PAGE_W, height: strip().height }))
@@ -84,6 +90,9 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
   let strokes = createMemo(() => ink().marks, { equals: sameList })
   let boxInk = createMemo(() => ink().box, { equals: sameList })
   let marks = createMemo(() => erased(strokes()))
+  /** The part of the box with ink, or null. */
+  let writtenBox = createMemo(() => boxStrip(boxInk()))
+  let boxPart = () => writtenBox() ?? { top: 0, height: 1 }
   let lowest = createMemo(() => inkEnd(marks()))
 
   /** What the scroll buttons go through. */
@@ -203,7 +212,7 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
     pushInk(input.clear(([first]) => sorter.isBox(first) && inRect(BOX, first.points[0], first.points[1])))
   }
 
-  let boxWritten = () => boxInk().some(inBox)
+  let boxWritten = () => writtenBox() !== null
 
   /** The strips of the reply that have marks, and the box if there is ink in it. */
   async function takeMessage(): Promise<Message> {
@@ -241,6 +250,7 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
 
   let loadPictures = (urls: string[]) => {
     show({ kind: "thinking", label: urls.length === 1 ? "Fetching an image…" : "Fetching images…" })
+    onPictures(urls)
     return loadImages(urls)
   }
 
@@ -353,7 +363,7 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
           <Page />
         </mirror.Capture>
         <boxImage.Capture>
-          <BoxInk chunks={boxInk()} />
+          <BoxInk strip={boxPart()} chunks={boxInk()} />
         </boxImage.Capture>
         <replyImage.Capture>
           <ReplyStrip strip={strip()} reply={reply()} marks={marks()} />

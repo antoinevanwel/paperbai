@@ -70,8 +70,10 @@ There are two views:
 - When you go to the full-screen view, the ink in the box becomes ink on the page.
   It stays on the page when you go back. Scroll down to see it.
 - Claude gets images of only the parts of the reply that have ink, and an image of
-  the box if there is ink in it. Each part has the full width of the page, and
-  some lines above and below the ink. Parts that overlap become one image.
+  the box if there is ink in it. Each image has the full width of the page.
+- A part of the reply has about 100 pixels above and below the ink. Parts that overlap
+  become one image. A drawing or a picture is cut off there, but a line of text is not.
+- The image of the box has only the height of the ink.
 - If Claude gives an error, tap Send without new ink to send the message again.
 
 A reply can have text, drawings, and a maximum of 4 pictures from the web. The
@@ -91,10 +93,27 @@ for the chat.
 |---|---|
 | Tablet | The status of the connection, and Connect or Disconnect. While the tablet is connected, also the version of the remlink server on it. "Set up tablet" appears after an error. |
 | Claude | If Claude can answer, or what it does now. After the first reply, also the model and the used part of the context window. |
+| Trace | Opens the page with the data that the app sent. |
 | Moon or sun | Makes the window dark (moon) or light (sun). The screen of the tablet does not change. |
 
 The app looks for Claude Code and its login when it starts, and after an error.
 If there is a problem, correct it, and click "Check again".
+
+### See what the app sends
+
+Click "Trace" to see each message to Claude, the newest first:
+
+| Part | What it shows |
+|---|---|
+| Images | The images of your handwriting, as Claude got them, with their size. |
+| Text | The text that the app sent with the images. The app can also send a message of its own, to ask for another picture. |
+| Web search, Web page | What Claude searched for, and the pages that it read. |
+| Picture | The addresses of the pictures that the app loaded for the reply. |
+| Transcription | What Claude read in your handwriting. If the message failed, the page shows the error. |
+
+The page does not show the instructions that the app gives to Claude at the start of
+a conversation (`src/prompt.ts`), or the data between the app and the tablet. The
+app keeps the trace only in memory. It is gone when you close the app.
 
 ## Use WiFi
 

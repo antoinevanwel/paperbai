@@ -1,7 +1,7 @@
 import { test, expect } from "flux:test"
 import type { Chunk } from "remlink/strokes"
 import { BOX, INK_END, lastPage, MARKS as AREAS, pageRows, RESPONSE, rowsHeight, scrollTarget, type Row } from "../src/layout.ts"
-import { createInkSorter, erased, inBox, inkEnd, marksOf, type InkPage, type Mark } from "../src/marks.ts"
+import { createInkSorter, erased, inkEnd, marksOf, type InkPage, type Mark } from "../src/marks.ts"
 
 const MARKS = AREAS.standard
 
@@ -42,11 +42,6 @@ test("the eraser leaves the lines it does not touch", () => {
   let line = pen(100, 500, 300, 500)
   expect(round(erased([line, eraser(100, 520, 300, 520)]))).toEqual([line.points])
   expect(round(erased([line, eraser(90, 480, 310, 484)]))).toEqual([line.points])
-})
-
-test("ink in the box is told from ink on the reply", () => {
-  expect(inBox(pen(300, BOX.y + 100, 400, BOX.y + 100))).toBe(true)
-  expect(inBox(pen(300, 500, 400, 500))).toBe(false)
 })
 
 let page = (reply: object, more: Partial<InkPage> = {}): InkPage => ({ reply, view: "standard", writable: true, top: 0, ...more })

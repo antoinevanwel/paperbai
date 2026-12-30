@@ -25,6 +25,9 @@ export type ContextUsage = { used: number; window: number }
 
 export type Answer = { text: string; context: ContextUsage | null; model: string | null }
 
+/** Gets the name of a tool that Claude starts to use, and what Claude gives to it. */
+export type OnTool = (name: string, input?: Record<string, unknown>) => void
+
 /** Whether Claude can answer. "unknown": Claude Code did not say whether it is logged in. */
 export type Readiness = "ready" | "not-installed" | "logged-out" | "unknown"
 
@@ -37,7 +40,7 @@ export function createClaude(options: { systemPrompt: string; tools?: string[] }
   let child: Child | null = null
   let writer: WritableStreamDefaultWriter<string | Uint8Array> | null = null
   /** The question in flight, tied to the process asked, so a killed process's late output can't settle a newer one. */
-  let pending: { proc: Child; resolve: (a: Answer) => void; reject: (e: Error) => void; onTool?: (name: string) => void } | null = null
+  let pending: { proc: Child; resolve: (a: Answer) => void; reject: (e: Error) => void; onTool?: OnTool } | null = null
   /** From the init event; names the model whose context window counts. */
   let model: string | null = null
   /** Input tokens (uncached + cache reads + cache writes) of the turn's latest request. */
@@ -129,7 +132,7 @@ export function createClaude(options: { systemPrompt: string; tools?: string[] }
       }
       let u = ev.message?.usage
       if (u) lastInput = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
-      for (let block of ev.message?.content ?? []) if (block?.type === "tool_use" && typeof block.name === "string") pending?.onTool?.(block.name)
+      for (let block of ev.message?.content ?? []) if (block?.type === "tool_use" && typeof block.name === "string") pending?.onTool?.(block.name, block.input)
       return
     }
     if (ev.type !== "result") return
@@ -175,7 +178,7 @@ export function createClaude(options: { systemPrompt: string; tools?: string[] }
      * fills. One at a time. `onTool` is called with each tool Claude starts
      * using during the turn.
      */
-    async ask(content: ContentBlock[], onTool?: (name: string) => void): Promise<Answer> {
+    async ask(content: ContentBlock[], onTool?: OnTool): Promise<Answer> {
       if (pending) throw new Error("Claude is still answering")
       if (!writer) await start()
       lastInput = 0
@@ -187,7 +190,7 @@ export function createClaude(options: { systemPrompt: string; tools?: string[] }
     },
     /** Forgets the conversation: the next ask() starts a fresh one. A pending ask() rejects. */
     newChat() {
-      if (pending) settle(new Error("new chat"))
+      if (pending) settle(new Error("A new chat stopped this message."))
       stop()
     },
     dispose() {
@@ -206,4 +209,9 @@ export function toBase64(bytes: Uint8Array): string {
   let s = ""
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(s)
+}
+
+/** Base64 -> bytes. */
+export function fromBase64(data: string): Uint8Array {
+  return Uint8Array.from(atob(data), c => c.charCodeAt(0))
 }
