@@ -4,8 +4,9 @@
 //   bun scripts/build-okf-index.ts --check   fails if the index is old
 //
 // The directory of a file is its state, so a `status` field is an error: the two
-// could disagree. Only upstream/ has one, for the state in the other project. The
-// index shows only the frontmatter, so a file without it is an error too.
+// could disagree. Only an open report in upstream/ has one, for the state in the other
+// project. A closed file has a `resolution`: why it closed. The index shows only the
+// frontmatter, so a file without it is an error too.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -18,13 +19,19 @@ const WIDTH = 80
 const SECTIONS = [
   { dir: "bugs", title: "Bugs", about: "The app does something wrong, and it is not fixed." },
   { dir: "backlog", title: "Backlog", about: "Open issues that are not bugs." },
-  { dir: "done", title: "Done", about: "Fixed bugs and closed issues." },
-  { dir: "upstream", title: "Upstream", about: "Bugs and missing functions in the projects that this app uses. The status is that of the project." },
+  { dir: "closed", title: "Closed", about: "Bugs and issues that are fixed, or that we decided not to change." },
+  { dir: "upstream", title: "Upstream", about: "Open bugs and missing functions in the projects that this app uses. The status is that of the project." },
+  { dir: "upstream/closed", title: "Upstream, closed", about: "Reports about those projects that are fixed, or that the project does not change." },
 ]
 
 /** The fields that a directory needs besides title, description and created. */
-const EXTRA: Record<string, string[]> = { done: ["completed"], upstream: ["project", "versions", "status"] }
-const STATUSES = ["unfiled", "filed", "acknowledged", "fixed-upstream", "resolved", "expected", "wont-fix"]
+const EXTRA: Record<string, string[]> = {
+  closed: ["closed", "resolution"],
+  upstream: ["project", "versions", "status"],
+  "upstream/closed": ["project", "versions", "closed", "resolution"],
+}
+const STATUSES = ["unfiled", "filed", "acknowledged", "fixed-upstream"]
+const RESOLUTIONS = ["fixed", "wont-fix", "expected", "duplicate", "obsolete"]
 
 type Note = { dir: string; path: string; fields: Record<string, string> }
 
@@ -49,11 +56,15 @@ function notesIn(dir: string): Note[] {
 function problemsOf({ dir, path, fields }: Note): string[] {
   let required = ["title", "description", "created", ...(EXTRA[dir] ?? [])]
   let problems = required.filter(key => !fields[key]).map(key => `${path}: no "${key}" in the frontmatter`)
-  if (fields.completed && dir !== "done") problems.push(`${path}: "completed" is only for files in done/`)
+  if (EXTRA[dir]?.includes("resolution")) {
+    if (fields.resolution && !RESOLUTIONS.includes(fields.resolution)) problems.push(`${path}: "resolution" must be one of ${RESOLUTIONS.join(", ")}`)
+  } else {
+    for (let key of ["closed", "resolution"]) if (key in fields) problems.push(`${path}: "${key}" is only for files in closed/ and upstream/closed/`)
+  }
   if (dir === "upstream") {
     if (fields.status && !STATUSES.includes(fields.status)) problems.push(`${path}: "status" must be one of ${STATUSES.join(", ")}`)
     if (fields.status && fields.status !== "unfiled" && !fields.link) problems.push(`${path}: no "link" to the report`)
-  } else if ("status" in fields) problems.push(`${path}: remove "status", and move the file to the correct directory`)
+  } else if ("status" in fields) problems.push(`${path}: remove "status": only an open report in upstream/ has one`)
   return problems
 }
 
@@ -80,7 +91,7 @@ let content = [
     "",
     about,
     "",
-    ...(notes.length ? notes.flatMap(({ path, fields }) => [`- **[${fields.title}](${path})** (${[fields.status, fields.completed ?? fields.created].filter(Boolean).join(", ")})`, ...wrap(fields.description ?? "", "  ")]) : ["Nothing."]),
+    ...(notes.length ? notes.flatMap(({ path, fields }) => [`- **[${fields.title}](${path})** (${[fields.status ?? fields.resolution, fields.closed ?? fields.created].filter(Boolean).join(", ")})`, ...wrap(fields.description ?? "", "  ")]) : ["Nothing."]),
   ]),
   "",
 ].join("\n")

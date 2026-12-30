@@ -3,9 +3,10 @@ title: clear(area) cannot select strokes
 description: clear() of remlink selects strokes by the place where the pen went down, so it also removes strokes that now belong to other content.
 project: remlink
 versions: 0.11.0
-status: resolved
 link: https://github.com/antoinevanwel/remlink/commit/0bbd45a892aa07b80f5f62cf6f1d846290b24f43
 created: 2026-12-30
+closed: 2026-12-30
+resolution: fixed
 ---
 
 # clear(area) cannot select strokes

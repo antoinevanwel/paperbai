@@ -2,7 +2,8 @@
 title: Large pictures were slow to prepare
 description: Shrinking a picture in TypeScript took seconds; a shader does it now, and a picture of 12 megapixels is ready in about 0.13 seconds.
 created: 2026-12-30
-completed: 2026-12-30
+closed: 2026-12-30
+resolution: fixed
 ---
 
 # Large pictures were slow to prepare

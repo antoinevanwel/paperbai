@@ -2,7 +2,8 @@
 title: Wikimedia pictures were not shown
 description: Pictures "timed out" because Wikimedia limits the downloads of original files; the app now gets thumbnails in a standard width.
 created: 2026-12-29
-completed: 2026-12-29
+closed: 2026-12-29
+resolution: fixed
 ---
 
 # Wikimedia pictures were not shown

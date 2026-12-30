@@ -3,9 +3,10 @@ title: The power button does nothing during a session
 description: The server of remlink takes the power key and discards its events, so the user cannot put the tablet to sleep while an app is connected.
 project: remlink
 versions: 0.11.0
-status: resolved
 link: https://github.com/antoinevanwel/remlink/commit/3785f41bbf2fe0a39a6b83fd965ff1444441d681
 created: 2026-12-30
+closed: 2026-12-30
+resolution: fixed
 ---
 
 # The power button does nothing during a session

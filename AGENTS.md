@@ -192,7 +192,7 @@ a `RangeError`. `localeCompare` ignores its locale arguments.
 
 They are in `okf/`, one file each. The rules are in `okf/README.md`.
 
-- Before you work on a bug, read `okf/index.md`. `okf/done/` tells what was tried
+- Before you work on a bug, read `okf/index.md`. `okf/closed/` tells what was tried
   before.
 - When you find a bug that you do not fix now, add it. A bug or a missing
   function in SolidRT or remlink goes in `okf/upstream/`, not in a `*-FEEDBACK.md`

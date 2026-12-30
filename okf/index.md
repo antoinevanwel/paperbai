@@ -25,27 +25,21 @@ Open issues that are not bugs.
   The app compares the size of a picture file with the maximum only after the
   full download.
 
-## Done
+## Closed
 
-Fixed bugs and closed issues.
+Bugs and issues that are fixed, or that we decided not to change.
 
-- **[Large pictures were slow to prepare](done/large-pictures-are-slow.md)** (2026-12-30)
+- **[Large pictures were slow to prepare](closed/large-pictures-are-slow.md)** (fixed, 2026-12-30)
   Shrinking a picture in TypeScript took seconds; a shader does it now, and a
   picture of 12 megapixels is ready in about 0.13 seconds.
-- **[Wikimedia pictures were not shown](done/wikimedia-refuses-original-files.md)** (2026-12-29)
+- **[Wikimedia pictures were not shown](closed/wikimedia-refuses-original-files.md)** (fixed, 2026-12-29)
   Pictures "timed out" because Wikimedia limits the downloads of original files;
   the app now gets thumbnails in a standard width.
 
 ## Upstream
 
-Bugs and missing functions in the projects that this app uses. The status is that of the project.
+Open bugs and missing functions in the projects that this app uses. The status is that of the project.
 
-- **[clear(area) cannot select strokes](upstream/remlink-clear-cannot-select-strokes.md)** (resolved, 2026-12-30)
-  clear() of remlink selects strokes by the place where the pen went down, so it
-  also removes strokes that now belong to other content.
-- **[The power button does nothing during a session](upstream/remlink-power-button-does-nothing.md)** (resolved, 2026-12-30)
-  The server of remlink takes the power key and discards its events, so the user
-  cannot put the tablet to sleep while an app is connected.
 - **[Back at the root of the stack asks no blocker](upstream/router-back-at-the-root-asks-no-blocker.md)** (unfiled, 2026-12-30)
   With one entry on the stack, the router does not ask useBlocker on back, so
   the platform closes the app.
@@ -64,3 +58,14 @@ Bugs and missing functions in the projects that this app uses. The status is tha
 - **[The parse-svg example has designSize where SVG has viewBox](upstream/solidrt-parse-svg-example-has-no-viewbox.md)** (unfiled, 2026-12-30)
   The SVG strings in an example of SolidRT have the attribute designSize, so a
   copy of them has no viewBox.
+
+## Upstream, closed
+
+Reports about those projects that are fixed, or that the project does not change.
+
+- **[clear(area) cannot select strokes](upstream/closed/remlink-clear-cannot-select-strokes.md)** (fixed, 2026-12-30)
+  clear() of remlink selects strokes by the place where the pen went down, so it
+  also removes strokes that now belong to other content.
+- **[The power button does nothing during a session](upstream/closed/remlink-power-button-does-nothing.md)** (fixed, 2026-12-30)
+  The server of remlink takes the power key and discards its events, so the user
+  cannot put the tablet to sleep while an app is connected.
