@@ -1,14 +1,16 @@
 # Paperbai
 
+[![Made with SolidRT](https://solidrt.com/badge/made-with-solidrt.svg)](https://solidrt.com)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+
 Talk to Claude in handwriting on a reMarkable 2. Write in the box on the
 tablet and tap Send. The answer of Claude comes back on the screen of the
 tablet, with drawings and pictures. You can write on the answer, too: mark a part
 of it and ask about it. In the full-screen view, there is no box, and you write
 on the full page.
 
-The app runs on your computer. It is a [SolidRT](https://solidrt.com) app. It
-uses [remlink](https://github.com/antoinevanwel/remlink) to connect to the
-tablet.
+The app runs on your computer. It uses
+[remlink](https://github.com/antoinevanwel/remlink) to connect to the tablet.
 
 ## Requirements
 
