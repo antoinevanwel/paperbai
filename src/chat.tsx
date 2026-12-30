@@ -12,8 +12,7 @@ import { PAGE_H, PAGE_W } from "./page.ts"
 import { inRect, union, type Rect } from "remlink/rect"
 import type { Chunk } from "remlink/strokes"
 import { BoxInk, ReplyStrip, TabletPage } from "./components/tablet-page"
-import { toBase64, type Claude, type ContentBlock, type ContextUsage } from "./claude.ts"
-import { formatTokens } from "./format.ts"
+import { toBase64, type Claude, type ContentBlock, type ContextUsage, type Readiness } from "./claude.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
 import { BOX, lastFilledPage, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, TARGETS, type ButtonId, type PageView } from "./layout.ts"
 import { createInkSorter, erased, inBox, inkEnd, markArea } from "./marks.ts"
@@ -39,6 +38,9 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
   /** The reply's first shown row; every new reply starts at the top. */
   let [scroll, setScroll] = createSignal(0)
   let [context, setContext] = createSignal<ContextUsage | null>(null)
+  /** The model of the last answer: Claude Code names it only with a message. */
+  let [model, setModel] = createSignal<string | null>(null)
+  let [readiness, setReadiness] = createSignal<Readiness | "checking">("checking")
   let [view, setViewSignal] = createSignal<PageView>("standard")
 
   let input = createTabletInput({
@@ -125,9 +127,15 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
   /** The last message, until Claude answers it: its ink is gone, so an empty box sends it again. */
   let unanswered: Message | null = null
 
-  onSettled(() => () => {
-    claude.dispose()
+  onSettled(() => {
+    void checkClaude()
+    return () => claude.dispose()
   })
+
+  async function checkClaude() {
+    setReadiness("checking")
+    setReadiness(await claude.check())
+  }
 
   function show(next: Reply) {
     let old = reply()
@@ -261,12 +269,15 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
       }
       show({ kind: "text", text, images })
       setContext(answer.context)
+      setModel(answer.model)
+      setReadiness("ready")
       mirror.requestPush(PARTS[view()].gauge)
       let seconds = ((performance.now() - t0) / 1000).toFixed(1)
-      let tokens = answer.context ? `, context ${formatTokens(answer.context.used)} of ${formatTokens(answer.context.window)} tokens` : ""
-      flash(`Reply in ${seconds} s (${Math.round(message.bytes / 1024)} KB image${tokens})`)
+      flash(`Reply in ${seconds} s (${Math.round(message.bytes / 1024)} KB image)`)
     } catch (e) {
-      if (current()) show({ kind: "error", text: errorText(e) })
+      if (!current()) return
+      show({ kind: "error", text: errorText(e) })
+      void checkClaude() // the login can be the reason
     } finally {
       if (current()) asking = false
     }
@@ -312,12 +323,17 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
   return {
     Page,
     Captures,
-    /** Does what a button on the tablet does. */
-    press,
-    view,
-    thinking: () => reply().kind === "thinking",
-    canUndo: input.canUndo,
-    canRedo: input.canRedo,
-    canScroll,
+    context,
+    model,
+    /** Whether Claude can answer, as the last check or answer showed. */
+    readiness,
+    checkClaude,
+    /** What Claude does now, as a line of text, or null. */
+    activity: () => {
+      let r = reply()
+      return r.kind === "thinking" ? (r.label ?? "Thinking…") : null
+    },
+    /** Whether the last message got an error. */
+    failed: () => reply().kind === "error",
   }
 }

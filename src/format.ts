@@ -1,4 +1,4 @@
-// Number formatting for the tablet screen. Pure.
+// Number formatting. Pure.
 
 /** 850 -> "850", 2300 -> "2.3K", 41000 -> "41K", 1200000 -> "1.2M". */
 export function formatTokens(n: number): string {

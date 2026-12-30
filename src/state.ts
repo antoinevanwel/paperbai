@@ -5,6 +5,6 @@ import type { Chat } from "./chat"
 import type { createNotice } from "./notice.ts"
 import type { Tablet } from "./tablet.ts"
 
-export type AppState = ReturnType<typeof createNotice> & { tablet: Tablet; chat: Chat }
+export type AppState = ReturnType<typeof createNotice> & { tablet: Tablet; chat: Chat; preview: boolean }
 
 export const AppContext = createContext<AppState>()

@@ -165,7 +165,7 @@ test("the setup shows its steps, then what went wrong, and can be tried again", 
   expect(wifi).toEqual([true, false])
 })
 
-const noClaude: Claude = { ask: () => new Promise(() => {}), newChat() {}, dispose() {} }
+const noClaude: Claude = { check: async () => "ready", ask: () => new Promise(() => {}), newChat() {}, dispose() {} }
 
 test("a tablet that does not work can be set up again", async app => {
   await storePairing(PAIRING)

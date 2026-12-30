@@ -27,10 +27,14 @@ how the parts work.
 | `reply-format.ts`, `reply-layout.ts` | The parts of a reply, and their sizes. |
 | `images.ts`, `picture.ts` | The pictures from the web. |
 | `claude.ts`, `prompt.ts` | The Claude process and its instructions. |
+| `theme.ts` | The light and the dark colors of the window, and `theme.json`. |
 | `tablet.ts` | The steps of the setup, the link, and `settings.json`. |
 | `pairing.ts` | The files with the key of the app and the key of the tablet. |
 | `components/setup-panel.tsx` | The form of the setup. |
 | `components/link-bar.tsx` | The status of the link, and Connect. |
+| `components/claude-bar.tsx` | The status of Claude. |
+| `components/status-line.tsx` | The line that both use. |
+| `components/tablet-preview.tsx` | A copy of the screen of the tablet, only for development (`--preview`). |
 
 - The route tree is in `src/app.tsx`, not in `src/index.tsx` as the notes of the
   router say. Keep it there: the tests mount `<App>` with a fake tablet and a fake

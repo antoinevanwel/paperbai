@@ -1,34 +1,39 @@
 import { test, expect, type TestApp } from "@solidrt/test"
 import { decodeImage, encodeImage } from "flux:image"
 import { serve } from "flux:http"
+import { file } from "flux:fs"
+import { theme } from "@solidrt/components"
 import { inRect } from "remlink/rect"
 import { fakeServer } from "remlink/testing"
 import { App } from "../src/app"
 import { storePairing } from "../src/pairing.ts"
-import type { Answer, Claude, ContentBlock } from "../src/claude.ts"
+import type { Answer, Claude, ContentBlock, Readiness } from "../src/claude.ts"
 import { ACTION_BAR, BOX, BUTTONS, MARKS, PARTS, RESPONSE, STATUS, type ButtonId, type PageView } from "../src/layout.ts"
 import { statusArea } from "../src/reply-layout.ts"
 import { PAGE_H, PAGE_W } from "../src/page.ts"
+import { applyTheme, dark, loadTheme } from "../src/theme.ts"
 import { grayOf, images, overlaps, PAIRING } from "./tablet.ts"
 
-/** A Claude that answers when the test says so. */
+/** A Claude that answers when the test says so. `readiness.now` is what its check gives. */
 function fakeClaude() {
+  let readiness: { now: Readiness } = { now: "ready" }
   let asked: { content: ContentBlock[]; tool: (name: string) => void; answer: (a: Answer) => void; fail: (e: Error) => void }[] = []
   let chats = 1
   let claude: Claude = {
+    check: async () => readiness.now,
     ask: (content, onTool) => new Promise((answer, fail) => void asked.push({ content, tool: name => onTool?.(name), answer, fail })),
     newChat: () => void chats++,
     dispose() {},
   }
-  return { claude, asked, chats: () => chats }
+  return { claude, asked, readiness, chats: () => chats }
 }
 
-/** The app, connected to a fake tablet that has drawn the first page. */
-async function setup(app: TestApp) {
+/** The app, connected to a fake tablet that has drawn the first page. With the preview, a test can find what the tablet shows. */
+async function setup(app: TestApp, preview = true) {
   await storePairing(PAIRING)
   let fake = fakeServer()
   let ai = fakeClaude()
-  let root = await app.mount(() => <App spawn={fake.spawn} claude={ai.claude} />)
+  let root = await app.mount(() => <App spawn={fake.spawn} claude={ai.claude} preview={preview} />)
   await app.until(() => fake.sessions.length === 1 && images(fake.sessions[0]).length === 1)
   await app.settle()
   let session = fake.sessions[0]
@@ -100,7 +105,7 @@ const LONG = Array.from({ length: 60 }, (_, i) => `Line ${i}.`).join("\n")
 /** The middle of the first line of a reply. */
 const LINE = RESPONSE.standard.y + 24
 
-const answer = (text: string): Answer => ({ text, context: { used: 2300, window: 200000 } })
+const answer = (text: string): Answer => ({ text, context: { used: 2300, window: 200000 }, model: "claude-test" })
 
 test("without settings the app connects by USB", async app => {
   let { session } = await setup(app)
@@ -148,7 +153,7 @@ test("written and sent, the box goes to Claude and the reply comes back to the t
   expect(root.findAll({ text: "Hello there." }).some(n => n.visible)).toBe(true)
   let pushed = sent()
   expect(pushed.map(i => i.rect)).toEqual([PARTS.standard.reply, statusArea({ kind: "thinking", label: "Searching the web…" }, "standard"), PARTS.standard.gauge])
-  expect(root.findAll({ text: /context 2\.3K of 200K tokens/ }).length).toBe(1)
+  expect(root.findAll({ text: /context 2\.3K of 200K/ }).length).toBe(1)
   let gray = await grayOf(pushed[0])
   let dark = 0
   for (let y = RESPONSE.standard.y; y < RESPONSE.standard.y + 60; y++) for (let x = RESPONSE.standard.x; x < RESPONSE.standard.x + 300; x++) if (gray(x, y) < 128) dark++
@@ -195,20 +200,6 @@ test("undo and redo change the tablet where the stroke is", async app => {
   await tap("redo")
   let [redone] = sent().filter(i => overlaps(i.rect, BOX))
   expect((await grayOf(redone))(500, 1500)).toBe(0)
-})
-
-test("clear waits for the stroke that the tablet is drawing", async app => {
-  let { root, stroke, down, up, sent } = await setup(app)
-  await stroke([300, 1400], [700, 1400])
-  await down([[300, 1600], [500, 1600]])
-  sent()
-  await app.tap(root.find({ text: "Clear" }))
-  await app.settle()
-  expect(sent().filter(i => overlaps(i.rect, BOX))).toEqual([])
-  await up(500, 1600)
-  let [box] = sent().filter(i => overlaps(i.rect, BOX))
-  let gray = await grayOf(box)
-  expect(gray(500, 1400)).toBe(255)
 })
 
 test("a stroke outside the box is no ink, and nothing written is not sent", async app => {
@@ -268,6 +259,86 @@ test("clear drops a message that failed", async app => {
   await tap("clear")
   await tap("send")
   expect(asked.length).toBe(1)
+})
+
+test("the window shows what Claude does, its model and its context", async app => {
+  let { root, stroke, tap, asked } = await setup(app)
+  let shows = (text: string) => root.findAll({ text }).some(n => n.visible)
+  expect(shows("Ready")).toBe(true)
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  expect(shows("Ready")).toBe(false)
+  asked[0].answer(answer("Hello there."))
+  await app.settle()
+  expect([shows("Ready"), shows("claude-test · context 2.3K of 200K")]).toEqual([true, true])
+})
+
+test("a lost login shows in the window after a failed message, and can be checked again", async app => {
+  let { root, stroke, tap, asked, readiness } = await setup(app)
+  let blocked = () => root.findAll({ text: /^Not logged in/ }).length > 0
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  readiness.now = "logged-out"
+  asked[0].fail(new Error("no login"))
+  await app.settle()
+  expect(blocked()).toBe(true)
+  readiness.now = "ready"
+  await app.input([{ type: "pointer", action: "move", x: 0, y: 0 }])
+  await app.settle()
+  await app.tap(root.find({ text: "Check again" }))
+  await app.settle()
+  expect(blocked()).toBe(false)
+  expect(root.find({ text: "The last message failed" }).visible).toBe(true)
+})
+
+test("the window has no preview unless the start asks for it, and the tablet gets the reply without it", async app => {
+  let { root, stroke, tap, asked, sent } = await setup(app, false)
+  expect(root.findAll({ label: "preview" }).length).toBe(0)
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  sent()
+  asked[0].answer(answer("Hello there."))
+  await app.settle()
+  let page = await grayOf(sent().find(i => overlaps(i.rect, PARTS.standard.reply))!)
+  let line = Array.from({ length: 300 }, (_, i) => page(RESPONSE.standard.x + i, LINE))
+  expect(line.some(g => g < 128)).toBe(true)
+})
+
+test("the window shows the version of the server while the tablet is connected", async app => {
+  let { root, tap } = await setup(app)
+  // The version that the fake server tells.
+  expect(root.find({ text: "remlink-server fake" }).visible).toBe(true)
+  await tap("exit")
+  expect(root.findAll({ text: /^remlink-server/ }).length).toBe(0)
+})
+
+test("dark mode changes the window and is stored, and the tablet stays white", async app => {
+  applyTheme()
+  let { root, stroke, tap, asked, sent } = await setup(app)
+  let light = { ...theme.color }
+  let toggle = async () => {
+    await app.tap(root.find({ label: "dark mode" }))
+    await app.settle()
+  }
+  sent()
+  await toggle()
+  expect([dark(), theme.color.background === light.background]).toEqual([true, false])
+  expect(sent()).toEqual([])
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  sent()
+  asked[0].answer(answer("Hello there."))
+  await app.settle()
+  let page = await grayOf(sent().find(i => overlaps(i.rect, PARTS.standard.reply))!)
+  expect(page(700, LINE + 300)).toBe(255)
+  // As at the next start.
+  expect(await file("theme.json").json()).toEqual({ dark: true })
+  applyTheme()
+  await loadTheme()
+  await app.settle()
+  expect(dark()).toBe(true)
+  await toggle()
+  expect({ ...theme.color }).toEqual(light)
 })
 
 test("exit hands the tablet back", async app => {

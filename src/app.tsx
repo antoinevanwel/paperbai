@@ -12,13 +12,13 @@ import { SetupPage } from "./routes/setup-page"
 import { AppContext } from "./state.ts"
 import { createTablet, type TabletOptions } from "./tablet.ts"
 
-/** Tests replace the tablet and Claude. */
-type AppProps = TabletOptions & { claude?: Claude }
+/** Tests replace the tablet and Claude. `preview` shows a copy of the tablet's screen, for development. */
+type AppProps = TabletOptions & { claude?: Claude; preview?: boolean }
 
 export function App(props: AppProps) {
   return (
     <Router initial="/">
-      <Route path="/" component={() => <Layout spawn={props.spawn} remote={props.remote} claude={props.claude} />}>
+      <Route path="/" component={() => <Layout spawn={props.spawn} remote={props.remote} claude={props.claude} preview={props.preview} />}>
         <Route path="/" component={ChatPage} />
         <Route path="/setup" component={SetupPage} />
       </Route>
@@ -32,7 +32,7 @@ function Layout(props: AppProps) {
   let claude = props.claude ?? createClaude({ systemPrompt: SYSTEM_PROMPT, tools: ["WebSearch", "WebFetch"] })
   let chat = createChat({ link: tablet.link, claude, flash: notice.flash })
   return (
-    <AppContext value={{ ...notice, tablet, chat }}>
+    <AppContext value={{ ...notice, tablet, chat, preview: props.preview === true }}>
       <SafeArea>
         <chat.Captures />
         <Outlet />

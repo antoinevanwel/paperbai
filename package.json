@@ -35,6 +35,7 @@
   },
   "scripts": {
     "dev": "sol run --lan",
+    "dev:preview": "sol run --lan -- --preview",
     "pack": "sol pack",
     "server": "sol server",
     "client": "sol client",

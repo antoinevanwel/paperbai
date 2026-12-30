@@ -23,7 +23,10 @@ export type Claude = ReturnType<typeof createClaude>
 /** How full the conversation's context is: the input side of the turn's last request. */
 export type ContextUsage = { used: number; window: number }
 
-export type Answer = { text: string; context: ContextUsage | null }
+export type Answer = { text: string; context: ContextUsage | null; model: string | null }
+
+/** Whether Claude can answer. "unknown": Claude Code did not say whether it is logged in. */
+export type Readiness = "ready" | "not-installed" | "logged-out" | "unknown"
 
 /**
  * `tools`: Claude Code's built-in tools to enable, e.g. ["WebSearch",
@@ -134,7 +137,7 @@ export function createClaude(options: { systemPrompt: string; tools?: string[] }
     else {
       let usage = (model && ev.modelUsage?.[model]) || Object.values(ev.modelUsage ?? {})[0]
       let window = Number((usage as any)?.contextWindow) || 0
-      settle({ text: String(ev.result ?? ""), context: lastInput && window ? { used: lastInput, window } : null })
+      settle({ text: String(ev.result ?? ""), context: lastInput && window ? { used: lastInput, window } : null, model })
     }
   }
 
@@ -153,6 +156,20 @@ export function createClaude(options: { systemPrompt: string; tools?: string[] }
   }
 
   return {
+    /** Looks for Claude Code and its login, without a message to Claude. */
+    async check(): Promise<Readiness> {
+      let exe = which("claude")
+      if (!exe) return "not-installed"
+      try {
+        // The exit code also says it, but an old version without this command fails, too.
+        let { stdout } = await command(exe, ["auth", "status", "--json"], { timeoutMs: 15_000 }).output()
+        // The answer also has the user's account: read only this, and do not log it.
+        let loggedIn = JSON.parse(String(stdout))?.loggedIn
+        return loggedIn === true ? "ready" : loggedIn === false ? "logged-out" : "unknown"
+      } catch {
+        return "unknown"
+      }
+    },
     /**
      * Sends one user turn; resolves with Claude's reply and the context it
      * fills. One at a time. `onTool` is called with each tool Claude starts
