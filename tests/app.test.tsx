@@ -277,6 +277,17 @@ test("exit hands the tablet back", async app => {
   expect(root.find({ text: "Not connected" }).visible).toBe(true)
 })
 
+test("the power button hands the tablet back, and Connect takes it again", async app => {
+  let { root, fake, session } = await setup(app)
+  session.powerButton()
+  await app.settle()
+  await app.advance(20000)
+  expect(root.find({ text: "Not connected" }).visible).toBe(true)
+  expect(fake.sessions.length).toBe(1)
+  await app.tap(root.find({ text: "Connect" }))
+  await app.until(() => fake.sessions.length === 2)
+})
+
 test("a picture in a reply is loaded and goes to the tablet with the text", async app => {
   let data = new Uint8Array(300 * 200 * 4)
   for (let i = 0; i < data.length; i += 4) data.set([0, 0, 0, 255], i)
@@ -450,6 +461,51 @@ test("clear leaves the ink of the full view that was made where the box is", asy
   await tap("view")
   await stroke([300, 1600], [700, 1600])
   await tap("clear")
+  await tap("send")
+  expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
+  expect(pictures(asked[1].content)[0].lines(500).length).toBe(1)
+})
+
+test("redo does not bring back ink of the box after a clear", async app => {
+  // With ink from the full view where the box is, and without it.
+  let { stroke, tap, asked } = await replied(app, "Hello there.")
+  for (let fromFull of [false, true]) {
+    if (fromFull) {
+      await tap("view")
+      await stroke([300, 1500], [700, 1500])
+      await tap("view")
+    }
+    await stroke([300, 1600], [700, 1600])
+    await tap("undo")
+    await tap("clear")
+    await tap("redo")
+    await tap("send")
+    expect(asked.length).toBe(fromFull ? 2 : 1)
+  }
+  // Only the ink on the page.
+  expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
+})
+
+test("ink that undo took away before a change of the view goes with the box, too", async app => {
+  let { stroke, tap, asked } = await replied(app, "Hello there.")
+  await stroke([300, 1600], [700, 1600])
+  await tap("undo")
+  await tap("view")
+  await tap("view")
+  await tap("clear")
+  await tap("redo")
+  await tap("send")
+  expect(asked.length).toBe(1)
+})
+
+test("clear leaves the ink of the page that undo took away", async app => {
+  let { stroke, tap, asked } = await replied(app, "Hello there.")
+  await tap("view")
+  await stroke([300, 1500], [700, 1500])
+  await tap("view")
+  await tap("undo")
+  await tap("clear")
+  await tap("redo")
   await tap("send")
   expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
   expect(pictures(asked[1].content)[0].lines(500).length).toBe(1)

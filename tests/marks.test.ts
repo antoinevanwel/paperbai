@@ -55,7 +55,7 @@ let boxed = pen(300, BOX.y + 100, 400, BOX.y + 100)
 let onReply = pen(300, 500, 400, 500)
 
 test("ink goes to the box or to the reply, and stays on its lines when the reply is paged", () => {
-  let sort = createInkSorter()
+  let { sort } = createInkSorter()
   let reply = {}
   let first = sort([boxed, onReply], page(reply))
   expect(first.box).toEqual([boxed, onReply])
@@ -67,7 +67,7 @@ test("ink goes to the box or to the reply, and stays on its lines when the reply
 })
 
 test("ink on a reply is gone with the reply, and the ink in the box stays", () => {
-  let sort = createInkSorter()
+  let { sort } = createInkSorter()
   sort([boxed, onReply], page({}))
   let next = sort([boxed, onReply], page({}))
   expect(next.marks).toEqual([])
@@ -75,7 +75,7 @@ test("ink on a reply is gone with the reply, and the ink in the box stays", () =
 })
 
 test("the full view takes the ink out of the box, and it stays on the page after that", () => {
-  let sort = createInkSorter()
+  let { sort } = createInkSorter()
   let reply = {}
   sort([boxed], page(reply))
   let full = sort([boxed], page(reply, { view: "full", top: 86 }))
@@ -86,7 +86,7 @@ test("the full view takes the ink out of the box, and it stays on the page after
 })
 
 test("ink that crosses the edge of the box is whole on the page of the full view", () => {
-  let sort = createInkSorter()
+  let { sort } = createInkSorter()
   let reply = {}
   let bottom = MARKS.y + MARKS.h
   let crossing = pen(300, bottom - 50, 300, BOX.y + 50)
@@ -98,7 +98,7 @@ test("ink that crosses the edge of the box is whole on the page of the full view
 })
 
 test("ink in the box waits while Claude thinks, and goes to the reply that comes", () => {
-  let sort = createInkSorter()
+  let { sort } = createInkSorter()
   sort([boxed], page({}))
   let thinking = sort([boxed], page({}, { view: "full", writable: false }))
   expect([thinking.marks, thinking.box]).toEqual([[], [boxed]])
@@ -107,11 +107,43 @@ test("ink in the box waits while Claude thinks, and goes to the reply that comes
 })
 
 test("ink that undo took away and redo brings back has its old place", () => {
-  let sort = createInkSorter()
+  let { sort } = createInkSorter()
   let reply = {}
   sort([onReply], page(reply))
   expect(sort([], page(reply, { top: 430 })).marks).toEqual([])
   expect(round(sort([onReply], page(reply, { top: 430 })).marks)).toEqual([onReply.points])
+})
+
+test("the lookup knows the ink that undo took away, also after the view changes", () => {
+  let { sort, isBox } = createInkSorter()
+  let reply = {}
+  let full = page(reply, { view: "full" })
+  let onPage = pen(...boxed.points)
+  sort([onPage], page(reply))
+  sort([onPage], full)
+  sort([onPage, boxed], page(reply))
+  // Undo takes both away.
+  sort([], page(reply))
+  expect([isBox(onPage), isBox(boxed)]).toEqual([false, true])
+  // Redo would put both on the page here,
+  sort([], full)
+  expect([isBox(onPage), isBox(boxed)]).toEqual([false, false])
+  // but the box is there while Claude thinks, and when the view goes back.
+  sort([], page(reply, { view: "full", writable: false }))
+  expect([isBox(onPage), isBox(boxed)]).toEqual([false, true])
+  sort([], page(reply))
+  expect([isBox(onPage), isBox(boxed)]).toEqual([false, true])
+  expect(sort([onPage, boxed], page(reply)).box).toEqual([boxed])
+})
+
+test("the lookup knows the stroke in progress by the view", () => {
+  let { sort, isBox } = createInkSorter()
+  sort([], page({}))
+  expect(isBox(boxed)).toBe(true)
+  sort([], page({}, { view: "full" }))
+  expect(isBox(boxed)).toBe(false)
+  sort([], page({}, { view: "full", writable: false }))
+  expect(isBox(boxed)).toBe(false)
 })
 
 let lines = (n: number): Row[] => Array.from({ length: n }, () => ({ h: 43 }))

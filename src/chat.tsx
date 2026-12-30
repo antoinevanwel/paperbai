@@ -67,9 +67,9 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
 
   /** From y on the screen to y on the reply, when the page starts at `row`. */
   let shift = (row: number, on: PageView) => rowsHeight(replyLayout(untrack(reply)).rows, 0, row) - RESPONSE[on].y
-  let sortInk = createInkSorter()
+  let sorter = createInkSorter()
   let ink = createMemo(() =>
-    sortInk(input.finished(), {
+    sorter.sort(input.finished(), {
       reply: reply(),
       view: view(),
       writable: writable(reply(), view()),
@@ -188,13 +188,10 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
   /** Removes the ink in the box, and drops a message that failed. The ink on the reply stays. */
   function clearBox() {
     unanswered = null
-    // The input goes by where a stroke started on the screen. Ink from the full
-    // view can have started where the box is, and it is on the page now: then
-    // only the strokes of the box are named, by their starts.
-    let started = input.finished().filter(chunk => inRect(BOX, chunk.points[0], chunk.points[1]))
-    let box = new Set(boxInk())
-    let own = started.filter(chunk => box.has(chunk))
-    pushInk(input.clear(own.length === started.length ? BOX : own.map(({ points: [x, y] }) => ({ x, y, w: 1, h: 1 }))))
+    // The strokes that started in the box, also those that undo took away: redo
+    // must not bring them back. Ink from the full view can have started where the
+    // box is, but it is on the page now.
+    pushInk(input.clear(([first]) => sorter.isBox(first) && inRect(BOX, first.points[0], first.points[1])))
   }
 
   let boxWritten = () => boxInk().some(inBox)

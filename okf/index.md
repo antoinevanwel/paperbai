@@ -40,9 +40,12 @@ Fixed bugs and closed issues.
 
 Bugs and missing functions in the projects that this app uses. The status is that of the project.
 
-- **[clear(area) cannot select strokes](upstream/remlink-clear-cannot-select-strokes.md)** (unfiled, 2026-12-30)
+- **[clear(area) cannot select strokes](upstream/remlink-clear-cannot-select-strokes.md)** (resolved, 2026-12-30)
   clear() of remlink selects strokes by the place where the pen went down, so it
   also removes strokes that now belong to other content.
+- **[The power button does nothing during a session](upstream/remlink-power-button-does-nothing.md)** (resolved, 2026-12-30)
+  The server of remlink takes the power key and discards its events, so the user
+  cannot put the tablet to sleep while an app is connected.
 - **[Back at the root of the stack asks no blocker](upstream/router-back-at-the-root-asks-no-blocker.md)** (unfiled, 2026-12-30)
   With one entry on the stack, the router does not ask useBlocker on back, so
   the platform closes the app.

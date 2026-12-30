@@ -35,8 +35,9 @@ If a new version of the app needs a new server, the app installs it at the next
 connection. The old one stays on the tablet. If the tablet does not know the app,
 for example after a reset, click "Set up tablet".
 
-While the app is connected, it replaces the UI of the tablet. Tap Exit to get the
-UI of the tablet back.
+While the app is connected, it replaces the UI of the tablet. To get the UI of the
+tablet back, tap Exit or press the power button of the tablet. Press the power
+button again to put the tablet to sleep. To continue, click Connect in the app.
 
 ## Use the app
 

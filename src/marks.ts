@@ -36,16 +36,34 @@ export type InkPage = {
   top: number
 }
 
-/**
- * Tells the ink on the reply from the ink in the box. The function that it
- * returns remembers where it put each chunk, so call it with all the chunks each
- * time that they or the page change. A chunk stays at its place on its reply when
- * the reply is paged, and it is gone when another reply comes.
- */
-export function createInkSorter(): (chunks: Chunk[], page: InkPage) => { marks: Mark[]; box: Chunk[] } {
+export type InkSorter = {
+  /**
+   * Remembers where it put each chunk, so call it with all the chunks each time
+   * that they or the page change. A chunk stays at its place on its reply when the
+   * reply is paged, and it is gone when another reply comes.
+   */
+  sort(chunks: Chunk[], page: InkPage): { marks: Mark[]; box: Chunk[] }
+  /**
+   * Whether `sort` would put the chunk in `box` on the page that it got last. The
+   * chunk can be one that it did not get then, or never got: a stroke that undo
+   * took away, or the stroke in progress. As in `box`, the chunk was made with the
+   * box, but its ink can be on the reply.
+   */
+  isBox(chunk: Chunk): boolean
+}
+
+/** The full view has no box: its ink goes to the page. While Claude thinks it stays, and goes to the reply that comes. */
+let takesBox = ({ view, writable }: InkPage) => view === "full" && writable
+
+/** Tells the ink on the reply from the ink in the box. */
+export function createInkSorter(): InkSorter {
   /** `box`: the chunk was made with the box, and can have ink in it. */
   let places = new WeakMap<Chunk, { reply: object; marks: Mark[]; box: boolean }>()
-  return (chunks, { reply, view, writable, top }) => {
+  let last: InkPage | null = null
+
+  function sort(chunks: Chunk[], page: InkPage) {
+    last = page
+    let { reply, view, writable, top } = page
     let marks: Mark[] = []
     let box: Chunk[] = []
     for (let chunk of chunks) {
@@ -54,9 +72,8 @@ export function createInkSorter(): (chunks: Chunk[], page: InkPage) => { marks: 
         place = { reply, marks: writable ? marksOf(chunk, MARKS[view], top) : [], box: view === "standard" }
         places.set(chunk, place)
       }
-      // The full view has no box: its ink goes to the page, at the same place on
-      // the screen. While Claude thinks it stays, and goes to the reply that comes.
-      if (place.box && view === "full" && writable) {
+      // To the page, at the same place on the screen.
+      if (place.box && takesBox(page)) {
         place.marks = [...(place.reply === reply ? place.marks : []), ...marksOf(chunk, BOX, top)]
         place.reply = reply
         place.box = false
@@ -66,6 +83,13 @@ export function createInkSorter(): (chunks: Chunk[], page: InkPage) => { marks: 
     }
     return { marks, box }
   }
+
+  function isBox(chunk: Chunk) {
+    if (!last || takesBox(last)) return false
+    return places.get(chunk)?.box ?? last.view === "standard"
+  }
+
+  return { sort, isBox }
 }
 
 /** The pen's lines that are left after the eraser's, in drawing order. */
