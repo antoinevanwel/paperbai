@@ -18,30 +18,42 @@ export const ACTION_BAR = {
 
 export type ButtonId = "exit" | "newChat" | "scrollUp" | "scrollDown" | "undo" | "redo" | "clear" | "view" | "send"
 
-/** The action bar, left to right, in groups. Exit is far from Send. The gauge is a display, not a button. */
-const GROUPS = [["exit"], ["newChat", "gauge"], ["scrollUp", "scrollDown"], ["undo", "redo", "clear"], ["view", "send"]] as const
+/**
+ * The action bar, left to right, in groups with a divider between them: the chat,
+ * the ink, and what the screen shows. Exit and Send are alone, at the ends. Clear
+ * is not next to Send. The gauge is a display, not a button.
+ */
+const GROUPS = [["exit"], ["newChat", "gauge"], ["undo", "redo", "clear"], ["scrollUp", "scrollDown", "view"], ["send"]] as const
 
-const EDGE = 40
-const SLOT = 112
+/** The space at the ends of the bar: the icons there line up with the margins of the reply. */
+const BAR_EDGE = 56
+const SLOT = 104
+const DIVIDER = { w: 3, h: 56 }
 
-function barSlots(bar: Rect): Record<ButtonId | "gauge", Rect> {
-  let gap = (PAGE_W - 2 * EDGE - GROUPS.flat().length * SLOT) / (GROUPS.length - 1)
+function barLayout(bar: Rect) {
+  let gap = (PAGE_W - 2 * BAR_EDGE - GROUPS.flat().length * SLOT) / (GROUPS.length - 1)
   let slots: Partial<Record<ButtonId | "gauge", Rect>> = {}
-  let x = EDGE
+  let dividers: Rect[] = []
+  let x = BAR_EDGE
   for (let group of GROUPS) {
+    if (x > BAR_EDGE) {
+      dividers.push({ x: x + (gap - DIVIDER.w) / 2, y: bar.y + (bar.h - DIVIDER.h) / 2, ...DIVIDER })
+      x += gap
+    }
     for (let id of group) {
       slots[id] = { x, y: bar.y + (bar.h - SLOT) / 2, w: SLOT, h: SLOT }
       x += SLOT
     }
-    x += gap
   }
-  return slots as Record<ButtonId | "gauge", Rect>
+  let { gauge, ...buttons } = slots as Record<ButtonId | "gauge", Rect>
+  return { gauge, buttons, dividers }
 }
 
-const { gauge: standardGauge, ...standardButtons } = barSlots(ACTION_BAR.standard)
-const { gauge: fullGauge, ...fullButtons } = barSlots(ACTION_BAR.full)
-export const GAUGE = { standard: standardGauge, full: fullGauge } satisfies Record<PageView, Rect>
-export const BUTTONS = { standard: standardButtons, full: fullButtons } satisfies Record<PageView, Record<ButtonId, Rect>>
+const BARS = { standard: barLayout(ACTION_BAR.standard), full: barLayout(ACTION_BAR.full) } satisfies Record<PageView, unknown>
+export const GAUGE = { standard: BARS.standard.gauge, full: BARS.full.gauge } satisfies Record<PageView, Rect>
+export const BUTTONS = { standard: BARS.standard.buttons, full: BARS.full.buttons } satisfies Record<PageView, Record<ButtonId, Rect>>
+/** The lines between the groups. */
+export const DIVIDERS = { standard: BARS.standard.dividers, full: BARS.full.dividers } satisfies Record<PageView, Rect[]>
 
 let targets = (view: PageView): Target<ButtonId>[] => (Object.keys(BUTTONS[view]) as ButtonId[]).map(id => ({ id, rect: BUTTONS[view][id] }))
 /** What can be tapped. */
@@ -56,9 +68,11 @@ const MARGIN = 72
 /** The space above the first line. */
 const TOP = 40
 const FULL_TOP = ACTION_BAR_H + TOP
+/** The space below the last line of the full view. */
+const BOTTOM = 40
 export const RESPONSE = {
   standard: { x: MARGIN, y: TOP, w: PAGE_W - 2 * MARGIN, h: ACTION_BAR.standard.y - 24 - TOP },
-  full: { x: MARGIN, y: FULL_TOP, w: PAGE_W - 2 * MARGIN, h: PAGE_H - EDGE - FULL_TOP },
+  full: { x: MARGIN, y: FULL_TOP, w: PAGE_W - 2 * MARGIN, h: PAGE_H - BOTTOM - FULL_TOP },
 } satisfies Record<PageView, Rect>
 
 /** Where the status line is: below the action bar. An error can take more than one line. */

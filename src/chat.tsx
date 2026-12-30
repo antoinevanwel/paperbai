@@ -14,7 +14,7 @@ import type { Chunk } from "remlink/strokes"
 import { BoxInk, ReplyStrip, TabletPage } from "./components/tablet-page"
 import { toBase64, type Claude, type ContentBlock, type ContextUsage, type Readiness } from "./claude.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
-import { BOX, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, TARGETS, type ButtonId, type PageView } from "./layout.ts"
+import { BOX, BUTTONS, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, TARGETS, type ButtonId, type PageView } from "./layout.ts"
 import { createInkSorter, erased, inkEnd, markArea } from "./marks.ts"
 import { otherPicturesRequest } from "./prompt.ts"
 import { otherPictures, replacePictures, splitTranscript } from "./reply-format.ts"
@@ -50,6 +50,8 @@ export function createChat({ link, claude, flash, onPictures }: {
   let [model, setModel] = createSignal<string | null>(null)
   let [readiness, setReadiness] = createSignal<Readiness | "checking">("checking")
   let [view, setViewSignal] = createSignal<PageView>("standard")
+  /** The last message, until Claude answers it: its ink is gone, so an empty box sends it again. */
+  let [unanswered, setUnanswered] = createSignal<Message | null>(null)
 
   let input = createTabletInput({
     link,
@@ -99,6 +101,14 @@ export function createChat({ link, claude, flash, onPictures }: {
   let rows = createMemo(() => pageRows(replyLayout(reply()).rows, view(), lowest(), scroll()))
   let canScroll = (dir: -1 | 1) => scrollTarget(scroll(), dir, rows(), RESPONSE[view()].h) !== scroll()
 
+  /** Whether there is a conversation to leave. */
+  let canNewChat = createMemo(() => reply().kind !== "empty")
+  /** Whether clear has something to remove: ink that shows, or a message that failed. In the standard view, the ink on the reply stays. */
+  let canClear = createMemo(() => {
+    let failed = reply().kind === "error" && unanswered() !== null
+    return failed || writtenBox() !== null || (view() === "full" && marks().length > 0)
+  })
+
   // The tablet's own eraser leaves white: the reply under it comes back.
   let lastErased = createMemo(() => strokes().findLast(mark => mark.eraser))
   createEffect(
@@ -121,12 +131,14 @@ export function createChat({ link, claude, flash, onPictures }: {
     { defer: true },
   )
 
-  // Undo and redo turn gray or black with the first stroke, too: the tablet
-  // draws the stroke, but not the icons.
+  // The buttons turn gray or black with the first stroke, too: the tablet draws
+  // the stroke, but not the icons.
   let history = createMemo(() => `${input.canUndo()} ${input.canRedo()}`)
   createEffect(history, () => mirror.requestPush(PARTS[untrack(view)].history), { defer: true })
   let scrolls = createMemo(() => `${canScroll(-1)} ${canScroll(1)}`)
   createEffect(scrolls, () => mirror.requestPush(PARTS[untrack(view)].scroll), { defer: true })
+  createEffect(canClear, () => mirror.requestPush(BUTTONS[untrack(view)].clear), { defer: true })
+  createEffect(canNewChat, () => mirror.requestPush(BUTTONS[untrack(view)].newChat), { defer: true })
 
   /** Whether this reply was paged or changed view: ink can then be at another place than where it was made. */
   let moved = false
@@ -135,8 +147,6 @@ export function createChat({ link, claude, flash, onPictures }: {
   let asking = false
   /** Counts the conversations, so that a reply to an old one is dropped. */
   let chatId = 0
-  /** The last message, until Claude answers it: its ink is gone, so an empty box sends it again. */
-  let unanswered: Message | null = null
 
   onSettled(() => {
     void checkClaude()
@@ -160,6 +170,8 @@ export function createChat({ link, claude, flash, onPictures }: {
   }
 
   function press(id: ButtonId) {
+    // These two are gray.
+    if ((id === "clear" && !canClear()) || (id === "newChat" && !canNewChat())) return
     if (id === "send") send()
     else if (id === "clear") view() === "standard" ? clearBox() : clear()
     else if (id === "undo") pushInk(input.undo())
@@ -199,13 +211,13 @@ export function createChat({ link, claude, flash, onPictures }: {
 
   /** Removes all ink, in the box and on the reply, and drops a message that failed. */
   function clear() {
-    unanswered = null
+    setUnanswered(null)
     pushInk(input.clear())
   }
 
   /** Removes the ink in the box, and drops a message that failed. The ink on the reply stays. */
   function clearBox() {
-    unanswered = null
+    setUnanswered(null)
     // The strokes that started in the box, also those that undo took away: redo
     // must not bring them back. Ink from the full view can have started where the
     // box is, but it is on the page now.
@@ -281,15 +293,16 @@ export function createChat({ link, claude, flash, onPictures }: {
   async function send() {
     if (asking) return
     let written = marks().length > 0 || boxWritten()
-    if (!written && !unanswered) return flash("Nothing written yet")
+    let again = written ? null : unanswered()
+    if (!written && !again) return flash("Nothing written yet")
     asking = true
     let id = chatId
     let current = () => id === chatId
     try {
-      let message = written || !unanswered ? await takeMessage() : unanswered
+      let message = again ?? (await takeMessage())
       if (!current()) return
       if (written) clear()
-      unanswered = message
+      setUnanswered(message)
       show({ kind: "thinking" })
       let t0 = performance.now()
       let onTool = (tool: string) => {
@@ -299,7 +312,7 @@ export function createChat({ link, claude, flash, onPictures }: {
       }
       let answer = await claude.ask(message.content, onTool)
       if (!current()) return
-      unanswered = null
+      setUnanswered(null)
       let { transcript, text } = splitTranscript(answer.text)
       // Not on the tablet: the log is where to compare it with what was written.
       console.log(transcript === null ? "[chat] the reply has no transcription" : `[chat] transcription: ${transcript}`)
@@ -345,8 +358,10 @@ export function createChat({ link, claude, flash, onPictures }: {
         chunks={boxInk()}
         live={props.inWindow ? input.live() : null}
         hover={props.inWindow ? input.hover() : null}
+        canNewChat={canNewChat()}
         canUndo={input.canUndo()}
         canRedo={input.canRedo()}
+        canClear={canClear()}
         canScrollUp={canScroll(-1)}
         canScrollDown={canScroll(1)}
         context={context()}

@@ -13,7 +13,7 @@ import { Strokes } from "remlink/solidrt"
 import type { Chunk, Hover } from "remlink/strokes"
 import { PAGE_H, PAGE_W } from "@/page.ts"
 import type { ContextUsage } from "@/claude.ts"
-import { ACTION_BAR, ACTION_BAR_LINE, BOX, BUTTONS, GAUGE, MARKS, RESPONSE, rowsHeight, shownHeight, STATUS, type PageView } from "@/layout.ts"
+import { ACTION_BAR, ACTION_BAR_LINE, BOX, BUTTONS, DIVIDERS, GAUGE, MARKS, RESPONSE, rowsHeight, shownHeight, STATUS, type PageView } from "@/layout.ts"
 import type { Mark } from "@/marks.ts"
 import type { Strip } from "@/strips.ts"
 import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, statusFont, statusLine, writable, type Block, type Reply } from "@/reply-layout.ts"
@@ -32,8 +32,11 @@ export type TabletPageProps = {
   /** The stroke being drawn and the pen's position: for a window only, the tablet shows its own. */
   live?: Chunk | null
   hover?: Hover | null
+  /** The buttons that can do nothing are gray. */
+  canNewChat: boolean
   canUndo: boolean
   canRedo: boolean
+  canClear: boolean
   canScrollUp: boolean
   canScrollDown: boolean
   context: ContextUsage | null
@@ -90,14 +93,15 @@ export function TabletPage(props: TabletPageProps) {
         <d-rect x={0} y={bar().y} w={PAGE_W} h={ACTION_BAR_LINE} color={INK} />
       </Show>
       <d-rect x={0} y={bar().y + bar().h - ACTION_BAR_LINE} w={PAGE_W} h={ACTION_BAR_LINE} color={INK} />
+      <For each={DIVIDERS[props.view]}>{line => <d-rect {...line} color={DIMMED} />}</For>
       <ExitIcon rect={buttons().exit} />
-      <NewChatIcon rect={buttons().newChat} />
-      <Show when={props.context}>{context => <ContextGauge rect={GAUGE[props.view]} context={context()} />}</Show>
-      <ChevronIcon rect={buttons().scrollUp} up={true} color={props.canScrollUp ? INK : DIMMED} />
-      <ChevronIcon rect={buttons().scrollDown} up={false} color={props.canScrollDown ? INK : DIMMED} />
+      <NewChatIcon rect={buttons().newChat} color={props.canNewChat ? INK : DIMMED} />
+      <ContextGauge rect={GAUGE[props.view]} context={props.context} />
       <UndoIcon rect={buttons().undo} mirrored={false} color={props.canUndo ? INK : DIMMED} />
       <UndoIcon rect={buttons().redo} mirrored={true} color={props.canRedo ? INK : DIMMED} />
-      <ClearIcon rect={buttons().clear} />
+      <ClearIcon rect={buttons().clear} color={props.canClear ? INK : DIMMED} />
+      <ChevronIcon rect={buttons().scrollUp} up={true} color={props.canScrollUp ? INK : DIMMED} />
+      <ChevronIcon rect={buttons().scrollDown} up={false} color={props.canScrollDown ? INK : DIMMED} />
       <ViewIcon rect={buttons().view} full={!boxed()} />
       <SendIcon rect={buttons().send} />
     </>
@@ -243,7 +247,7 @@ export function BoxInk(props: { strip: Strip; chunks: Chunk[] }) {
 }
 
 /** An eraser on a line: remove all ink. */
-function ClearIcon(props: { rect: Rect }) {
+function ClearIcon(props: { rect: Rect; color: string }) {
   let d = () => {
     // Drawn on a 24-unit grid centered on the button, at 3 px a unit.
     let p = (x: number, y: number) => `${props.rect.x + props.rect.w / 2 + (x - 12) * 3} ${props.rect.y + props.rect.h / 2 + (y - 12) * 3}`
@@ -253,7 +257,7 @@ function ClearIcon(props: { rect: Rect }) {
       `M ${p(7.5, 8.5)} L ${p(16.5, 17.5)} M ${p(7, 21)} L ${p(22, 21)}`, // the sleeve's edge, and the line
     ].join(" ")
   }
-  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color={INK} />
+  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color={props.color} />
 }
 
 /** Four corners: pointing out to the full view, and in to go back. */
@@ -262,7 +266,7 @@ function ViewIcon(props: { rect: Rect; full: boolean }) {
     let cx = props.rect.x + props.rect.w / 2
     let cy = props.rect.y + props.rect.h / 2
     // The bend of each corner, and where its two lines end.
-    let [bend, end] = props.full ? [12, 34] : [32, 12]
+    let [bend, end] = props.full ? [12, 32] : [32, 12]
     return [[-1, -1], [1, -1], [1, 1], [-1, 1]]
       .map(([x, y]) => `M ${cx + x * end} ${cy + y * bend} L ${cx + x * bend} ${cy + y * bend} L ${cx + x * bend} ${cy + y * end}`)
       .join(" ")
@@ -274,7 +278,7 @@ function ViewIcon(props: { rect: Rect; full: boolean }) {
 function UndoIcon(props: { rect: Rect; mirrored: boolean; color: string }) {
   let d = () => {
     let cx = props.rect.x + props.rect.w / 2
-    let cy = props.rect.y + props.rect.h / 2 - 8
+    let cy = props.rect.y + props.rect.h / 2 - 1
     let k = props.mirrored ? -1 : 1
     let x = (dx: number) => cx + k * dx
     let sweep = props.mirrored ? 0 : 1
@@ -300,33 +304,35 @@ function ExitIcon(props: { rect: Rect }) {
 }
 
 /** A page with a folded corner and a plus: start a new conversation. */
-function NewChatIcon(props: { rect: Rect }) {
+function NewChatIcon(props: { rect: Rect; color: string }) {
   let d = () => {
     let p = (x: number, y: number) => `${props.rect.x + props.rect.w / 2 + x} ${props.rect.y + props.rect.h / 2 + y}`
     return [
-      `M ${p(8, -36)} L ${p(-18, -36)} Q ${p(-26, -36)} ${p(-26, -28)} L ${p(-26, 28)} Q ${p(-26, 36)} ${p(-18, 36)}`, // top and left
-      `L ${p(18, 36)} Q ${p(26, 36)} ${p(26, 28)} L ${p(26, -18)} Z`, // bottom, right, and the cut corner
-      `M ${p(8, -36)} L ${p(8, -18)} L ${p(26, -18)}`, // the fold
-      `M ${p(0, -6)} L ${p(0, 22)} M ${p(-14, 8)} L ${p(14, 8)}`, // the plus
+      `M ${p(8, -32)} L ${p(-18, -32)} Q ${p(-26, -32)} ${p(-26, -24)} L ${p(-26, 24)} Q ${p(-26, 32)} ${p(-18, 32)}`, // top and left
+      `L ${p(18, 32)} Q ${p(26, 32)} ${p(26, 24)} L ${p(26, -14)} Z`, // bottom, right, and the cut corner
+      `M ${p(8, -32)} L ${p(8, -14)} L ${p(26, -14)}`, // the fold
+      `M ${p(0, -5)} L ${p(0, 21)} M ${p(-13, 8)} L ${p(13, 8)}`, // the plus
     ].join(" ")
   }
-  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color={INK} />
+  return <d-path d={d()} drawStyle="stroke" strokeWidth={7} strokeCap="round" strokeJoin="round" color={props.color} />
 }
 
-/** A ring filled by the share of the context window in use. */
-function ContextGauge(props: { rect: Rect; context: ContextUsage }) {
+/** A ring filled by the share of the context window in use: empty before the first reply. */
+function ContextGauge(props: { rect: Rect; context: ContextUsage | null }) {
   const R = 32
   let cx = () => props.rect.x + props.rect.w / 2
   let cy = () => props.rect.y + props.rect.h / 2
-  let arc = () => {
+  let arc = (context: ContextUsage) => {
     // At least a dot, and never the full turn, which an arc cannot draw.
-    let a = 2 * Math.PI * Math.min(0.9999, Math.max(0.02, props.context.used / props.context.window))
+    let a = 2 * Math.PI * Math.min(0.9999, Math.max(0.02, context.used / context.window))
     return `M ${cx()} ${cy() - R} A ${R} ${R} 0 ${a > Math.PI ? 1 : 0} 1 ${cx() + R * Math.sin(a)} ${cy() - R * Math.cos(a)}`
   }
   return (
     <>
       <d-oval x={cx() - R} y={cy() - R} w={2 * R} h={2 * R} drawStyle="stroke" strokeWidth={3} color={DIMMED} />
-      <d-path d={arc()} drawStyle="stroke" strokeWidth={7} strokeCap="round" color={INK} />
+      <Show when={props.context}>
+        {context => <d-path d={arc(context())} drawStyle="stroke" strokeWidth={7} strokeCap="round" color={INK} />}
+      </Show>
     </>
   )
 }

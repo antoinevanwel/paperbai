@@ -47,15 +47,15 @@ From left to right:
 | Button | Function |
 |---|---|
 | Exit | Disconnects. The UI of the tablet comes back. |
-| New chat | Starts a new conversation, and clears the screen. |
-| Scroll up, scroll down | Moves the reply by half a page. The button is gray when there is no more to show. |
+| New chat | Starts a new conversation, and clears the screen. The button is gray before the first message. |
 | Undo, redo | Removes the last stroke, or puts it back. |
-| Clear | Removes the ink in the box. In the full-screen view, it removes all ink. You cannot undo this. |
+| Clear | Removes the ink in the box. In the full-screen view, it removes all ink. You cannot undo this. The button is gray when there is nothing to remove. After an error, it also drops the message that failed. |
+| Scroll up, scroll down | Moves the reply by half a page. The button is gray when there is no more to show. |
 | Full screen | Changes the view. |
 | Send | Sends the message to Claude, and removes the ink. |
 
 The ring next to New chat shows how much of the context window of Claude is in
-use. It appears with the first reply.
+use. It is empty before the first reply.
 
 There are two views:
 

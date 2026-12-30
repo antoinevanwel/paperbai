@@ -26,8 +26,10 @@ function Page(props: { reply: Reply; scroll: number }) {
         reply={props.reply}
         marks={[]}
         chunks={[]}
+        canNewChat={false}
         canUndo={false}
         canRedo={false}
+        canClear={false}
         canScrollUp={false}
         canScrollDown={false}
         context={null}

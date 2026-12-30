@@ -641,6 +641,7 @@ test("redo does not bring back ink of the box after a clear", async app => {
       await stroke([300, 1500], [700, 1500])
       await tap("view")
     }
+    await stroke([300, 1700], [700, 1700]) // stays, so that there is something to clear
     await stroke([300, 1600], [700, 1600])
     await tap("undo")
     await tap("clear")
@@ -652,8 +653,18 @@ test("redo does not bring back ink of the box after a clear", async app => {
   expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
 })
 
+/** The app after a message that failed: clear drops it, also without ink in the box. */
+async function failed(app: TestApp) {
+  let s = await setup(app)
+  await s.stroke([300, 1400], [700, 1400])
+  await s.tap("send")
+  s.asked[0].fail(new Error("claude not found on PATH"))
+  await app.settle()
+  return s
+}
+
 test("ink that undo took away before a change of the view goes with the box, too", async app => {
-  let { stroke, tap, asked } = await replied(app, "Hello there.")
+  let { stroke, tap, asked } = await failed(app)
   await stroke([300, 1600], [700, 1600])
   await tap("undo")
   await tap("view")
@@ -665,7 +676,7 @@ test("ink that undo took away before a change of the view goes with the box, too
 })
 
 test("clear leaves the ink of the page that undo took away", async app => {
-  let { stroke, tap, asked } = await replied(app, "Hello there.")
+  let { stroke, tap, asked } = await failed(app)
   await tap("view")
   await stroke([300, 1500], [700, 1500])
   await tap("view")
@@ -673,8 +684,52 @@ test("clear leaves the ink of the page that undo took away", async app => {
   await tap("clear")
   await tap("redo")
   await tap("send")
-  expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
+  expect(asked[1].content.map(b => b.type)).toEqual(["image"])
   expect(pictures(asked[1].content)[0].lines(500).length).toBe(1)
+})
+
+test("new chat is gray without a conversation, and leaves the ink then", async app => {
+  let { session, stroke, tap, sent, asked, chats } = await setup(app)
+  let { newChat } = BUTTONS.standard
+  expect((await darkest(images(session), newChat)) > 100).toBe(true)
+  await stroke([300, 1400], [700, 1400])
+  await tap("newChat")
+  expect(chats()).toBe(1)
+  sent()
+  await tap("send")
+  expect(asked.length).toBe(1)
+  expect(await darkest(sent(), newChat)).toBe(0)
+  await tap("newChat")
+  expect(chats()).toBe(2)
+  expect((await darkest(sent(), newChat)) > 100).toBe(true)
+})
+
+test("clear is black only when it has something to remove", async app => {
+  let { stroke, tap, sent } = await replied(app, "Hello there.")
+  let standard = BUTTONS.standard.clear
+  let full = BUTTONS.full.clear
+  await stroke([300, 1500], [700, 1500])
+  expect(await darkest(sent(), standard)).toBe(0)
+  await tap("undo")
+  expect((await darkest(sent(), standard)) > 100).toBe(true)
+  await tap("clear") // does nothing: redo still has the stroke
+  await tap("redo")
+  expect(await darkest(sent(), standard)).toBe(0)
+  await tap("clear")
+  expect((await darkest(sent(), standard)) > 100).toBe(true)
+  // Ink on the reply: only the full view clears it.
+  await stroke([300, 800], [700, 800])
+  await tap("view")
+  expect(await darkest(sent(), full)).toBe(0)
+  await tap("view")
+  expect((await darkest(sent(), standard)) > 100).toBe(true)
+})
+
+test("clear is black after a message that failed, until it drops the message", async app => {
+  let { tap, sent } = await failed(app)
+  expect(await darkest(sent(), BUTTONS.standard.clear)).toBe(0)
+  await tap("clear")
+  expect((await darkest(sent(), BUTTONS.standard.clear)) > 100).toBe(true)
 })
 
 test("a failed send keeps the marks for the next", async app => {
