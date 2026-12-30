@@ -63,6 +63,25 @@ test("svgLabels reads text, position, anchor, baseline and font", () => {
   expect([b.text, b.fontSize, b.baseline, b.anchor, b.color]).toEqual(["a b", 22, "middle", "start", "#888"])
 })
 
+test("svgLabels takes the settings of a label from the elements around it", () => {
+  let src = `<svg viewBox="0 0 600 300" font-size="18" fill="#444">
+    <g text-anchor="middle" style="font-weight: bold">
+      <!-- <g text-anchor="end"> -->
+      <g stroke="#000"/>
+      <text x="150" y="40">Grouped</text>
+      <g font-size="14"><text x="150" y="80" text-anchor="start" font-weight="normal" fill="#000">Own</text></g>
+      <text x="150" y="120">Grouped again</text>
+    </g>
+    <text x="10" y="160">Outside</text>
+  </svg>`
+  expect(svgLabels(src).map(l => [l.text, l.anchor, l.fontSize, l.fontWeight, l.color])).toEqual([
+    ["Grouped", "middle", 18, 700, "#444"],
+    ["Own", "start", 14, 400, "#000"],
+    ["Grouped again", "middle", 18, 700, "#444"],
+    ["Outside", "start", 18, 400, "#444"],
+  ])
+})
+
 test("splitReply finds markdown and <img> pictures, and leaves an <img> without a web address in the prose", () => {
   let md = "Here it is:\n\n![The Eiffel Tower at dusk](https://upload.wikimedia.org/a/b/Eiffel.jpg)\n\nTall, isn't it?"
   expect(splitReply(md)).toEqual([

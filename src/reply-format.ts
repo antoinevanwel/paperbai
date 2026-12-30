@@ -5,7 +5,8 @@
 // The renderer's SVG parser skips <text>, so a drawing's labels are pulled out
 // here and drawn as text on top of it (svgLabels). Only labels placed in the
 // document's own coordinates come out right: a transform on a <text> or on a
-// group around it is not applied. The system prompt asks for that shape.
+// group around it is not applied, and neither are the rules of a <style>
+// element. The system prompt asks for that shape.
 
 /** At most this many pictures per reply are loaded, and Claude is told so. */
 export const MAX_IMAGES = 4
@@ -57,13 +58,27 @@ export type SvgLabel = {
   color: string
 }
 
-const TEXT_ELEMENT = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi
+/** A comment (skipped), a <text> with its content, or the start or end of an element that can have a <text> in it. */
+const LABEL_OR_PARENT = /<!--[\s\S]*?-->|<text\b([^>]*)>([\s\S]*?)<\/text>|<(\/?)(?:svg|g|a)\b([^>]*)>/gi
+
+/** What a <text> takes from the elements around it, when it does not set it itself. */
+const INHERITED = ["text-anchor", "dominant-baseline", "font-size", "font-weight", "font-style", "font-family", "fill"]
 
 /** The <text> elements of an SVG document, with what is needed to draw them. */
 export function svgLabels(src: string): SvgLabel[] {
   let labels: SvgLabel[] = []
-  for (let m of src.matchAll(TEXT_ELEMENT)) {
-    let a = attributes(m[1])
+  // What each open element passes on, the innermost one last.
+  let open: Record<string, string>[] = []
+  for (let m of src.matchAll(LABEL_OR_PARENT)) {
+    let inherited = open.at(-1) ?? {}
+    if (m[4] !== undefined) {
+      if (m[3]) open.pop()
+      else if (!m[4].endsWith("/")) open.push(passedOn(inherited, attributes(m[4])))
+      continue
+    }
+    if (m[1] === undefined) continue
+    let own = attributes(m[1])
+    let a = { ...own, ...passedOn(inherited, own) }
     let text = decodeEntities(m[2].replace(/<[^>]*>/g, "")).replace(/\s+/g, " ").trim()
     if (!text) continue
     let weight = a["font-weight"] ?? ""
@@ -84,6 +99,13 @@ export function svgLabels(src: string): SvgLabel[] {
     })
   }
   return labels
+}
+
+/** The inherited settings inside an element: its own, else those from around it. */
+function passedOn(around: Record<string, string>, own: Record<string, string>): Record<string, string> {
+  let out = { ...around }
+  for (let name of INHERITED) if (own[name] !== undefined && own[name] !== "inherit") out[name] = own[name]
+  return out
 }
 
 /** An element's attributes, with `style="a: b; ..."` entries merged in (style wins, as in SVG). */

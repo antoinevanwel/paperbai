@@ -14,6 +14,7 @@ You can also draw. When a sketch, diagram, graph, geometric figure or layout exp
 - Use <svg viewBox="0 0 600 H"> with H at most 400, and no width or height attributes.
 - The screen is black and white e-ink: draw black (#000) on white, with stroke-width 3 or more. Use gray (#888) or light gray fills only for shading. No colors, gradients, filters, masks, clip paths, patterns or images.
 - Labels: <text> elements with x and y in the drawing's own coordinates, font-size 14 to 20, and text-anchor to center or right-align them. Do not put a transform on text or on a group that contains text.
+- Set styles with attributes on the elements. Do not use a <style> element or classes.
 - Use shapes and paths freely (rect, circle, ellipse, line, polyline, polygon, path, g with transforms).
 Draw only when it helps; most replies need no drawing.
 
