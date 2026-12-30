@@ -11,6 +11,20 @@
 /** At most this many pictures per reply are loaded, and Claude is told so. */
 export const MAX_IMAGES = 4
 
+/**
+ * Takes the transcription of the user's message out of a reply: the system prompt
+ * asks for it between <transcript> tags, before the answer. Without a complete
+ * pair of tags the whole reply is the answer, so that nothing of it is lost.
+ */
+export function splitTranscript(reply: string): { transcript: string | null; text: string } {
+  let m = /<transcript>([\s\S]*?)<\/transcript>/i.exec(reply)
+  if (!m) return { transcript: null, text: reply.trim() }
+  let transcript = m[1].trim()
+  let text = [reply.slice(0, m.index).trim(), reply.slice(m.index + m[0].length).trim()].filter(Boolean).join("\n\n")
+  // Only a transcription is still better than an empty page.
+  return { transcript, text: text || transcript }
+}
+
 export type Segment = { kind: "text"; text: string } | { kind: "svg"; src: string } | { kind: "image"; url: string; alt: string }
 
 /**

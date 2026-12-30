@@ -160,6 +160,16 @@ test("written and sent, the box goes to Claude and the reply comes back to the t
   expect(dark > 100).toBe(true)
 })
 
+test("the tablet shows the answer without the transcription", async app => {
+  let { root, stroke, tap, asked } = await setup(app)
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  asked[0].answer(answer("<transcript>\nHow are you?\n</transcript>\n\nVery well."))
+  await app.settle()
+  expect(root.findAll({ text: "Very well." }).some(n => n.visible)).toBe(true)
+  expect(root.findAll({ text: /How are you|transcript/ }).length).toBe(0)
+})
+
 test("send clears the box on the tablet", async app => {
   let { root, stroke, tap, sent, asked } = await setup(app)
   await stroke([300, 1400], [700, 1400])

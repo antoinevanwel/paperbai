@@ -16,6 +16,7 @@ import { toBase64, type Claude, type ContentBlock, type ContextUsage, type Readi
 import { freeImages, imageUrls, loadImages } from "./images.ts"
 import { BOX, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, TARGETS, type ButtonId, type PageView } from "./layout.ts"
 import { createInkSorter, erased, inBox, inkEnd, markArea } from "./marks.ts"
+import { splitTranscript } from "./reply-format.ts"
 import { replyLayout, statusArea, writable, type Reply } from "./reply-layout.ts"
 import { inkStrips, type Strip } from "./strips.ts"
 
@@ -258,7 +259,9 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
       })
       if (!current()) return
       unanswered = null
-      let text = answer.text.trim()
+      let { transcript, text } = splitTranscript(answer.text)
+      // Not on the tablet: the log is where to compare it with what was written.
+      console.log(transcript === null ? "[chat] the reply has no transcription" : `[chat] transcription: ${transcript}`)
       let urls = imageUrls(text)
       let images = undefined
       if (urls.length) {

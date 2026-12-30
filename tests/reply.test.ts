@@ -1,6 +1,6 @@
 import { test, expect } from "flux:test"
 import { pageEnd, scrollTarget, shownHeight } from "../src/layout.ts"
-import { splitReply, svgLabels } from "../src/reply-format.ts"
+import { splitReply, splitTranscript, svgLabels } from "../src/reply-format.ts"
 import { formatTokens } from "../src/format.ts"
 
 test("token counts read short", () => {
@@ -8,6 +8,15 @@ test("token counts read short", () => {
   expect(formatTokens(2300)).toBe("2.3K")
   expect(formatTokens(41200)).toBe("41K")
   expect(formatTokens(1200000)).toBe("1.2M")
+})
+
+test("the transcription is taken out of a reply", () => {
+  expect(splitTranscript("<transcript>\nWhy?\n\n[a sketch]\n</transcript>\n\nBecause.\n\nReally.\n")).toEqual({ transcript: "Why?\n\n[a sketch]", text: "Because.\n\nReally." })
+  expect(splitTranscript("I looked it up.\n<transcript>Why?</transcript>\nBecause.")).toEqual({ transcript: "Why?", text: "I looked it up.\n\nBecause." })
+  // No complete pair of tags, or no answer: the page still shows what there is.
+  expect(splitTranscript(" Because.\n")).toEqual({ transcript: null, text: "Because." })
+  expect(splitTranscript("<transcript>Why? Because.")).toEqual({ transcript: null, text: "<transcript>Why? Because." })
+  expect(splitTranscript("<transcript>Why?</transcript>")).toEqual({ transcript: "Why?", text: "Why?" })
 })
 
 let lines = (n: number) => Array.from({ length: n }, () => ({ h: 10 }))
