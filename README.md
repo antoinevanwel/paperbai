@@ -91,7 +91,7 @@ for the chat.
 |---|---|
 | Tablet | The status of the connection, and Connect or Disconnect. While the tablet is connected, also the version of the remlink server on it. "Set up tablet" appears after an error. |
 | Claude | If Claude can answer, or what it does now. After the first reply, also the model and the used part of the context window. |
-| Dark mode | Makes the window dark or light. The screen of the tablet does not change. |
+| Moon or sun | Makes the window dark (moon) or light (sun). The screen of the tablet does not change. |
 
 The app looks for Claude Code and its login when it starts, and after an error.
 If there is a problem, correct it, and click "Check again".

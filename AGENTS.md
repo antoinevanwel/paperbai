@@ -34,6 +34,7 @@ how the parts work.
 | `components/link-bar.tsx` | The status of the link, and Connect. |
 | `components/claude-bar.tsx` | The status of Claude. |
 | `components/status-line.tsx` | The line that both use. |
+| `components/theme-button.tsx` | The moon or the sun: makes the window dark or light. |
 | `components/tablet-preview.tsx` | A copy of the screen of the tablet, only for development (`--preview`). |
 
 - The route tree is in `src/app.tsx`, not in `src/index.tsx` as the notes of the
