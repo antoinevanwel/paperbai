@@ -2,17 +2,16 @@ import { test, expect } from "@solidrt/test"
 import { serve } from "flux:http"
 import { encodeImage } from "flux:image"
 import { destroyTexture, readTexture } from "@solidrt/core/gpu"
-import { addressesOf, loadImages } from "../src/images.ts"
+import { loadImages } from "../src/images.ts"
 import { pictureTexture } from "../src/picture.ts"
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
 
-/** A fetch that stalls until it is aborted, for the first `stalls` calls. */
-function stallingFetch(stalls: number) {
+/** A fetch that stalls until it is aborted. */
+function stallingFetch() {
   let calls: string[] = []
   globalThis.fetch = ((url: string, init: RequestInit) => {
     calls.push(url)
-    if (calls.length > stalls) return Promise.resolve(new Response(SVG, { headers: { "content-type": "image/svg+xml" } }))
     return new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted"))))
   }) as typeof fetch
   return calls
@@ -33,63 +32,22 @@ function pngHeader(width: number, height: number): Uint8Array {
   return new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, ...chunk("IHDR", [...u32(width), ...u32(height), 8, 6, 0, 0, 0]), ...chunk("IDAT", [])])
 }
 
-test("a Wikimedia picture comes from a thumbnail in a standard width, then from the original", () => {
-  let base = "https://upload.wikimedia.org/wikipedia/commons"
-  let cat = [`${base}/thumb/3/3a/Cat03.jpg/1280px-Cat03.jpg`, `${base}/thumb/3/3a/Cat03.jpg/960px-Cat03.jpg`, `${base}/3/3a/Cat03.jpg`]
-  expect(addressesOf(`${base}/3/3a/Cat03.jpg`)).toEqual(cat)
-  expect(addressesOf(`${base}/3/3a/Cat03.jpg?download`)).toEqual(cat)
-  expect(addressesOf(`${base}/thumb/3/3a/Cat03.jpg/1200px-Cat03.jpg`)).toEqual(cat)
-  expect(addressesOf("https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Cat03.jpg/500px-Cat03.jpg")).toEqual(cat)
-  expect(addressesOf(`${base}/a/ab/Map.svg`)[0]).toBe(`${base}/thumb/a/ab/Map.svg/1280px-Map.svg.png`)
-  // No thumbnail with a name we know, or another site.
-  expect(addressesOf(`${base}/a/ab/Book.pdf`)).toEqual([`${base}/a/ab/Book.pdf`])
-  expect(addressesOf("https://example.org/thumb/a/b.jpg/100px-b.jpg")).toEqual(["https://example.org/thumb/a/b.jpg/100px-b.jpg"])
-})
-
-test("the original is loaded when Wikimedia has no thumbnail", async () => {
-  let calls: string[] = []
-  globalThis.fetch = (async (url: string) => {
-    calls.push(url)
-    return url.includes("/thumb/") ? new Response("", { status: 404 }) : new Response(SVG, { headers: { "content-type": "image/svg+xml" } })
-  }) as typeof fetch
-  let url = "https://upload.wikimedia.org/wikipedia/commons/a/ab/Map.svg"
-  expect((await loadImages([url]))[url].kind).toBe("svg")
-  expect(calls).toEqual(addressesOf(url))
-})
-
-test("a site that gets too many requests gets no other request for the picture", async () => {
-  let calls: string[] = []
-  globalThis.fetch = (async (url: string) => {
-    calls.push(url)
-    return new Response("", { status: 429 })
-  }) as typeof fetch
-  let url = "https://upload.wikimedia.org/wikipedia/commons/3/3a/Cat03.jpg"
-  let image = (await loadImages([url]))[url]
-  expect(image.kind === "error" && image.message).toBe("The site gets too many requests. Try again later.")
-  expect(calls).toEqual([addressesOf(url)[0]])
-})
-
-test("a download that stalls once is tried again", async app => {
-  let calls = stallingFetch(1)
-  let url = "https://example.org/a.svg"
-  let loading = loadImages([url])
-  await app.advance(15_100)
-  expect((await loading)[url]).toEqual({ kind: "svg", src: SVG })
-  expect(calls).toEqual([url, url])
-})
-
-test("a download that stalls twice says that it timed out", async app => {
-  let calls = stallingFetch(2)
+test("a download that stalls says that it timed out, and the site gets no other request", async app => {
+  let calls = stallingFetch()
   let url = "https://example.org/a.png"
   let loading = loadImages([url])
   await app.advance(15_100)
-  await app.advance(15_100)
   let image = (await loading)[url]
   expect(image.kind === "error" && image.message).toBe("The download timed out.")
-  expect(calls).toEqual([url, url])
+  expect(calls).toEqual([url])
 })
 
-test("a failure other than a timeout gives its reason, without a second try", async () => {
+test("an SVG is kept as its source", async () => {
+  globalThis.fetch = (async () => new Response(SVG, { headers: { "content-type": "image/svg+xml" } })) as unknown as typeof fetch
+  expect(await loadImages(["https://example.org/a.svg"])).toEqual({ "https://example.org/a.svg": { kind: "svg", src: SVG } })
+})
+
+test("each failure gives its reason, after one request", async () => {
   let calls: string[] = []
   let server = serve({
     port: 0,

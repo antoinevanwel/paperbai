@@ -16,17 +16,11 @@ The app does something wrong, and it is not fixed.
 - **[A refusal can look like a timeout](bugs/a-refusal-can-look-like-a-timeout.md)** (2026-12-30)
   When a site gives "too many requests" with a short wait, fetch waits without a
   sign, and the page says that the download timed out.
-- **[Small Wikimedia pictures are enlarged](bugs/small-wikimedia-pictures-are-enlarged.md)** (2026-12-30)
-  Wikimedia makes the thumbnail of 1280 pixels also from a smaller original, so
-  a small picture can come out large and blurry on the page.
 
 ## Backlog
 
 Open issues that are not bugs.
 
-- **[Some Wikimedia files still load as originals](backlog/some-wikimedia-files-have-no-thumbnail-address.md)** (2026-12-30)
-  The app knows the thumbnail address only for jpg, png, gif and svg, so other
-  types load as original files, which Wikimedia limits.
 - **[The size limit of a picture comes late](backlog/the-size-limit-of-a-picture-comes-late.md)** (2026-12-30)
   The app compares the size of a picture file with the maximum only after the
   full download.

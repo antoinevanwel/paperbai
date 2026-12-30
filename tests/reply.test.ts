@@ -1,6 +1,6 @@
 import { test, expect } from "flux:test"
 import { pageEnd, scrollTarget, shownHeight } from "../src/layout.ts"
-import { splitReply, splitTranscript, svgLabels } from "../src/reply-format.ts"
+import { otherPictures, replacePictures, splitReply, splitTranscript, svgLabels } from "../src/reply-format.ts"
 import { formatTokens } from "../src/format.ts"
 
 test("token counts read short", () => {
@@ -92,14 +92,33 @@ test("svgLabels takes the settings of a label from the elements around it", () =
 })
 
 test("splitReply finds markdown and <img> pictures, and leaves an <img> without a web address in the prose", () => {
-  let md = "Here it is:\n\n![The Eiffel Tower at dusk](https://upload.wikimedia.org/a/b/Eiffel.jpg)\n\nTall, isn't it?"
+  let md = "Here it is:\n\n![The Eiffel Tower at dusk](https://example.org/a/b/Eiffel.jpg)\n\nTall, isn't it?"
   expect(splitReply(md)).toEqual([
     { kind: "text", text: "Here it is:" },
-    { kind: "image", url: "https://upload.wikimedia.org/a/b/Eiffel.jpg", alt: "The Eiffel Tower at dusk" },
+    { kind: "image", url: "https://example.org/a/b/Eiffel.jpg", alt: "The Eiffel Tower at dusk" },
     { kind: "text", text: "Tall, isn't it?" },
   ])
   expect(splitReply('<img src="https://x.org/a.png?w=1&amp;h=2" alt="A &amp; B"/>')).toEqual([
     { kind: "image", url: "https://x.org/a.png?w=1&h=2", alt: "A & B" },
   ])
   expect(splitReply('See <img src="local.png"> here.')).toEqual([{ kind: "text", text: 'See <img src="local.png"> here.' }])
+})
+
+test("other pictures are read by their number, and what is not a picture is left out", () => {
+  let answer = "Here they are:\n1. ![A cat](https://x.org/cat.jpg)\n2. none\n 3) ![](https://x.org/dog.jpg)\n![No number](https://x.org/a.jpg)"
+  expect([...otherPictures(answer)]).toEqual([
+    [1, { url: "https://x.org/cat.jpg", alt: "A cat" }],
+    [3, { url: "https://x.org/dog.jpg", alt: "" }],
+  ])
+})
+
+test("other pictures come in the places of the old ones, and the rest of the reply stays", () => {
+  let text = 'One:\n\n![Old cat](https://x.org/1.jpg)\n\nTwo:\n\n<img src="https://x.org/2.jpg?a=1&amp;b=2" alt="Old dog"/>\n\n![Good](https://x.org/3.jpg)\n<svg viewBox="0 0 1 1"></svg>'
+  let others = new Map([
+    ["https://x.org/1.jpg", { url: "https://y.org/1.jpg", alt: "New cat for $1" }],
+    ["https://x.org/2.jpg?a=1&b=2", { url: "https://y.org/2.jpg", alt: "" }],
+  ])
+  expect(replacePictures(text, others)).toBe(
+    'One:\n\n![New cat for $1](https://y.org/1.jpg)\n\nTwo:\n\n![Old dog](https://y.org/2.jpg)\n\n![Good](https://x.org/3.jpg)\n<svg viewBox="0 0 1 1"></svg>',
+  )
 })

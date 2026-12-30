@@ -42,13 +42,7 @@ export function splitReply(text: string): Segment[] {
   }
   let at = 0
   for (let m of text.matchAll(BLOCK)) {
-    let block: Segment | null
-    if (m[1] ?? m[2]) block = { kind: "svg", src: m[1] ?? m[2] }
-    else if (m[3]) {
-      let a = attributes(m[3].slice(4, m[3].endsWith("/>") ? -2 : -1))
-      let url = a.src ? decodeEntities(a.src) : ""
-      block = /^https?:\/\//i.test(url) ? { kind: "image", url, alt: decodeEntities(a.alt ?? "").trim() } : null
-    } else block = { kind: "image", url: m[5], alt: m[4].trim() }
+    let block = blockOf(m)
     if (!block) continue // an <img> without a web address stays in the prose
     pushText(text.slice(at, m.index))
     out.push(block)
@@ -56,6 +50,40 @@ export function splitReply(text: string): Segment[] {
   }
   pushText(text.slice(at))
   return out
+}
+
+/** The block of a match of BLOCK, or null for an <img> without a web address. */
+function blockOf(m: string[]): Exclude<Segment, { kind: "text" }> | null {
+  if (m[1] ?? m[2]) return { kind: "svg", src: m[1] ?? m[2] }
+  if (!m[3]) return { kind: "image", url: m[5], alt: m[4].trim() }
+  let a = attributes(m[3].slice(4, m[3].endsWith("/>") ? -2 : -1))
+  let url = a.src ? decodeEntities(a.src) : ""
+  return /^https?:\/\//i.test(url) ? { kind: "image", url, alt: decodeEntities(a.alt ?? "").trim() } : null
+}
+
+/** A picture from the web, as a reply names it. */
+export type Picture = { url: string; alt: string }
+
+/**
+ * The pictures in Claude's answer to otherPicturesRequest (prompt.ts), by the number
+ * of the picture that each one replaces, from 1. A number without a picture is left out.
+ */
+export function otherPictures(answer: string): Map<number, Picture> {
+  let out = new Map<number, Picture>()
+  for (let [, n, rest] of answer.matchAll(/^\s*(\d+)[.):]\s*(.+)$/gm)) {
+    let picture = splitReply(rest).find(s => s.kind === "image")
+    if (picture) out.set(Number(n), { url: picture.url, alt: picture.alt })
+  }
+  return out
+}
+
+/** The reply with other pictures, by the address of the one that each replaces. A picture without a description keeps the old one. */
+export function replacePictures(text: string, others: Map<string, Picture>): string {
+  return text.replace(BLOCK, (...m) => {
+    let block = blockOf(m)
+    let other = block?.kind === "image" ? others.get(block.url) : undefined
+    return block?.kind === "image" && other ? `![${(other.alt || block.alt).replace(/[\]\n]/g, " ")}](${other.url})` : m[0]
+  })
 }
 
 export type SvgLabel = {

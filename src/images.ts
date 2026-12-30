@@ -2,8 +2,8 @@
 // tablet gets one push with everything, not one per picture as each lands.
 // Each is fetched and made into a gray texture of the size it is drawn at
 // (picture.ts); an SVG is kept as source and drawn like Claude's own drawings. A
-// failure is recorded, not thrown: the page shows a note with the reason in its
-// place.
+// failure is recorded, not thrown: the chat asks Claude for another picture, and
+// without one the page shows a note with the reason in its place.
 
 import { destroyTexture } from "@solidrt/core/gpu"
 import { RESPONSE } from "./layout.ts"
@@ -11,17 +11,11 @@ import { pictureTexture } from "./picture.ts"
 import { MAX_IMAGES, splitReply } from "./reply-format.ts"
 import { FIGURE_MAX_H, type Reply, type ReplyImage } from "./reply-layout.ts"
 
-/**
- * `timedOut`: the download stalled, so the same address can work the next time.
- * `refused`: the site gets too many requests, so it must not get another one now.
- */
-type Loaded = ReplyImage & { timedOut?: boolean; refused?: boolean }
-
 const TOO_LARGE = "The image is too large."
 
 const TIMEOUT_MS = 15_000
 const MAX_BYTES = 20 * 1024 * 1024
-/** A plain client name: some image hosts (Wikimedia) refuse requests without one. */
+/** A plain client name: some sites refuse requests without one. */
 const USER_AGENT = "e-ink-reader/0.1"
 
 /** The web pictures a reply links to, by URL (at most MAX_IMAGES). */
@@ -35,34 +29,8 @@ export async function loadImages(urls: string[]): Promise<Record<string, ReplyIm
   return Object.fromEntries(urls.map((url, i) => [url, loaded[i]]))
 }
 
+/** Tries an address one time: a site that refused must not get the same request again. */
 async function loadImage(url: string): Promise<ReplyImage> {
-  let [first, ...others] = addressesOf(url)
-  let image = await loadOne(first)
-  // A download that times out gets one more try: at the next address, or else at the same one.
-  if (image.timedOut) return loadOne(others[0] ?? first)
-  for (let address of others) {
-    if (image.kind !== "error" || image.timedOut || image.refused) break
-    image = await loadOne(address)
-  }
-  return image
-}
-
-/**
- * Where to get a picture, the best address first. Wikimedia limits the
- * downloads of original files, and asks for thumbnails in its standard widths
- * instead (https://w.wiki/GHai): try those, then the original. It makes them
- * from every original, also from a narrower one, and those of an SVG are PNGs.
- */
-export function addressesOf(url: string): string[] {
-  let m = /^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/([^/]+)\/(?:thumb\/)?([0-9a-f]\/[0-9a-f]{2})\/([^/?]+\.(?:jpe?g|png|gif|svg))(?:\/[^/]+)?(?:\?.*)?$/i.exec(url)
-  if (!m) return [url]
-  let [, wiki, folder, name] = m
-  let base = `https://upload.wikimedia.org/wikipedia/${wiki}`
-  let suffix = /\.svg$/i.test(name) ? ".png" : ""
-  return [...["1280", "960"].map(width => `${base}/thumb/${folder}/${name}/${width}px-${name}${suffix}`), `${base}/${folder}/${name}`]
-}
-
-async function loadOne(url: string): Promise<Loaded> {
   let abort = new AbortController()
   let timer = setTimeout(() => abort.abort(), TIMEOUT_MS)
   let bytes: Uint8Array
@@ -76,14 +44,14 @@ async function loadOne(url: string): Promise<Loaded> {
       res.body?.cancel().catch(() => {})
       return failed(url, message)
     }
-    if (res.status === 429) return { ...refuse("The site gets too many requests. Try again later."), refused: true }
+    if (res.status === 429) return refuse("The site gets too many requests. Try again later.")
     if (!res.ok) return refuse(`The address does not work: HTTP ${res.status}.`)
     stage = `the site answered, but the image (${res.headers.get("content-length") ?? "unknown"} bytes) did not arrive completely`
     type = (res.headers.get("content-type") ?? "").toLowerCase()
     if (type.startsWith("text/html")) return refuse("The address is a web page, not an image.")
     bytes = new Uint8Array(await res.arrayBuffer())
   } catch (e) {
-    if (abort.signal.aborted) return { ...failed(url, "The download timed out.", `(${stage})`), timedOut: true }
+    if (abort.signal.aborted) return failed(url, "The download timed out.", `(${stage})`)
     return failed(url, "The download failed.", e)
   } finally {
     clearTimeout(timer)

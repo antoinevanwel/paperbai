@@ -10,9 +10,16 @@ Bugs and issues that are fixed, or that we decided not to change.
 - **[Large pictures were slow to prepare](closed/large-pictures-are-slow.md)** (fixed, 2026-12-30)
   Shrinking a picture in TypeScript took seconds; a shader does it now, and a
   picture of 12 megapixels is ready in about 0.13 seconds.
+- **[Small Wikimedia pictures are enlarged](closed/small-wikimedia-pictures-are-enlarged.md)** (obsolete, 2026-12-30)
+  Wikimedia makes the thumbnail of 1280 pixels also from a smaller original, so
+  a small picture can come out large and blurry on the page.
+- **[Some Wikimedia files still load as originals](closed/some-wikimedia-files-have-no-thumbnail-address.md)** (obsolete, 2026-12-30)
+  The app knows the thumbnail address only for jpg, png, gif and svg, so other
+  types load as original files, which Wikimedia limits.
 - **[Wikimedia pictures were not shown](closed/wikimedia-refuses-original-files.md)** (fixed, 2026-12-29)
   Pictures "timed out" because Wikimedia limits the downloads of original files;
-  the app now gets thumbnails in a standard width.
+  the app now asks Claude for a medium size, and for another picture after a
+  failure.
 
 ## Upstream, closed
 

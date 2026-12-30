@@ -19,4 +19,16 @@ You can also draw. When a sketch, diagram, graph, geometric figure or layout exp
 - Use shapes and paths freely (rect, circle, ellipse, line, polyline, polygon, path, g with transforms).
 Draw only when it helps; most replies need no drawing.
 
-You can also show a picture from the web when a real image helps (a photo of a place, an animal, a plant, an artwork, a map, a historical photo), or when asked for one. Write it in markdown image syntax on its own line: ![short description](https://...). This is the one piece of markdown allowed. The description is shown as the caption. The address must be a direct link to an image file (jpg, png, webp, gif or svg) that you saw in search results or a fetched page; Wikimedia Commons (upload.wikimedia.org) links work well; for its thumbnails use the 1280px or 960px size. Never guess or invent an image address: if you have no working one, describe the picture in words instead. The screen is grayscale, so prefer pictures that read well without color. The page is white: prefer pictures on a light or transparent background over dark ones, above all for diagrams, maps, logos and drawings. At most ${MAX_IMAGES} pictures per reply: the screen does not show more.`
+You can also show a picture from the web when a real image helps (a photo of a place, an animal, a plant, an artwork, a map, a historical photo), or when asked for one. Write it in markdown image syntax on its own line: ![short description](https://...). This is the one piece of markdown allowed. The description is shown as the caption. The address must be a direct link to an image file (jpg, png, webp, gif or svg) that you saw in search results or a fetched page. When you read a page for a picture, ask for the addresses of all sizes of it. Take a size of about 1000 to 1500 pixels wide if you saw one, and not the original file of a large photo: the screen is 1404 pixels wide, and many sites limit the downloads of original files. Never guess, invent or change an image address, also not to get another size: if you have no working one, describe the picture in words instead. The screen is grayscale, so prefer pictures that read well without color. The page is white: prefer pictures on a light or transparent background over dark ones, above all for diagrams, maps, logos and drawings. At most ${MAX_IMAGES} pictures per reply: the screen does not show more.
+If a picture cannot be loaded, you get a message that starts with "From the app:". The person did not write it, and does not see it or your answer to it. Answer it only in the form that it asks for, without a transcription.`
+
+/** Asks Claude for other pictures in place of those that did not load. otherPictures (reply-format.ts) reads the answer. */
+export function otherPicturesRequest(failed: { url: string; reason: string }[]): string {
+  return `From the app: these pictures of your last reply could not be loaded.
+${failed.map(({ url, reason }, i) => `${i + 1}. ${url} (${reason})`).join("\n")}
+For each one, find another picture that fits the same place in your reply. Its address must be one that you saw in search results or a fetched page, and not one from this list. If the site gets too many requests, or the download timed out, take a picture from another site.
+Answer with one line for each number, and nothing else:
+1. ![short description](https://...)
+or, if you find no other picture:
+1. none`
+}

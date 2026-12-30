@@ -75,8 +75,9 @@ There are two views:
 - If Claude gives an error, tap Send without new ink to send the message again.
 
 A reply can have text, drawings, and a maximum of 4 pictures from the web. The
-tablet shows them in gray. If the app cannot show a picture, a line gives the
-reason.
+tablet shows them in gray. If a picture does not load, the app asks Claude one time for
+another one. This makes the reply slower. If that picture does not load either, a line
+gives the reason.
 
 Claude can search the web and read web pages. It has no other tools. It does not
 use your `CLAUDE.md` files and plugins.

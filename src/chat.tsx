@@ -16,8 +16,9 @@ import { toBase64, type Claude, type ContentBlock, type ContextUsage, type Readi
 import { freeImages, imageUrls, loadImages } from "./images.ts"
 import { BOX, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, TARGETS, type ButtonId, type PageView } from "./layout.ts"
 import { createInkSorter, erased, inBox, inkEnd, markArea } from "./marks.ts"
-import { splitTranscript } from "./reply-format.ts"
-import { replyLayout, statusArea, writable, type Reply } from "./reply-layout.ts"
+import { otherPicturesRequest } from "./prompt.ts"
+import { otherPictures, replacePictures, splitTranscript } from "./reply-format.ts"
+import { replyLayout, statusArea, writable, type Reply, type ReplyImage } from "./reply-layout.ts"
 import { inkStrips, type Strip } from "./strips.ts"
 
 /** What the tablet says while Claude uses a tool. */
@@ -238,6 +239,35 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
     clear()
   }
 
+  let loadPictures = (urls: string[]) => {
+    show({ kind: "thinking", label: urls.length === 1 ? "Fetching an image…" : "Fetching images…" })
+    return loadImages(urls)
+  }
+
+  /**
+   * Asks Claude one time for other pictures in place of those that did not load.
+   * Null when that gives nothing: the reply is then shown with the reasons.
+   */
+  async function askOtherPictures(text: string, images: Record<string, ReplyImage>, onTool: (name: string) => void) {
+    let failed = Object.entries(images).flatMap(([url, image]) => (image.kind === "error" ? [{ url, reason: image.message }] : []))
+    if (!failed.length) return null
+    show({ kind: "thinking", label: failed.length === 1 ? "Looking for another image…" : "Looking for other images…" })
+    try {
+      let answer = await claude.ask([{ type: "text", text: otherPicturesRequest(failed) }], onTool)
+      let found = otherPictures(answer.text)
+      let others = new Map(
+        failed.flatMap(({ url }, i) => {
+          let other = found.get(i + 1)
+          return other && !(other.url in images) ? [[url, other] as const] : []
+        }),
+      )
+      return { answer, text: replacePictures(text, others) }
+    } catch (e) {
+      console.warn(`[chat] no other images: ${errorText(e)}`)
+      return null
+    }
+  }
+
   async function send() {
     if (asking) return
     let written = marks().length > 0 || boxWritten()
@@ -252,22 +282,32 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
       unanswered = message
       show({ kind: "thinking" })
       let t0 = performance.now()
-      let answer = await claude.ask(message.content, tool => {
+      let onTool = (tool: string) => {
         let label = TOOL_LABELS[tool]
         let r = reply()
         if (current() && label && !(r.kind === "thinking" && r.label === label)) show({ kind: "thinking", label })
-      })
+      }
+      let answer = await claude.ask(message.content, onTool)
       if (!current()) return
       unanswered = null
       let { transcript, text } = splitTranscript(answer.text)
       // Not on the tablet: the log is where to compare it with what was written.
       console.log(transcript === null ? "[chat] the reply has no transcription" : `[chat] transcription: ${transcript}`)
       let urls = imageUrls(text)
-      let images = undefined
+      let images: Record<string, ReplyImage> | undefined
       if (urls.length) {
-        show({ kind: "thinking", label: urls.length === 1 ? "Fetching an image…" : "Fetching images…" })
-        images = await loadImages(urls)
+        images = await loadPictures(urls)
         if (!current()) return freeImages({ kind: "text", text, images })
+        let other = await askOtherPictures(text, images, onTool)
+        if (!current()) return freeImages({ kind: "text", text, images })
+        if (other) {
+          answer = other.answer
+          text = other.text
+          let loaded = images
+          let next = imageUrls(text).filter(url => !(url in loaded))
+          if (next.length) images = { ...loaded, ...(await loadPictures(next)) }
+          if (!current()) return freeImages({ kind: "text", text, images })
+        }
       }
       show({ kind: "text", text, images })
       setContext(answer.context)

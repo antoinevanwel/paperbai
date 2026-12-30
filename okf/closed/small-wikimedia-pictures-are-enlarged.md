@@ -2,9 +2,13 @@
 title: Small Wikimedia pictures are enlarged
 description: Wikimedia makes the thumbnail of 1280 pixels also from a smaller original, so a small picture can come out large and blurry on the page.
 created: 2026-12-30
+closed: 2026-12-30
+resolution: obsolete
 ---
 
 # Small Wikimedia pictures are enlarged
+
+**Obsolete:** the app has no code for one site now. It loads the address that Claude gives.
 
 ## What happens
 

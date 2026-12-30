@@ -1,6 +1,6 @@
 ---
 title: Wikimedia pictures were not shown
-description: Pictures "timed out" because Wikimedia limits the downloads of original files; the app now gets thumbnails in a standard width.
+description: Pictures "timed out" because Wikimedia limits the downloads of original files; the app now asks Claude for a medium size, and for another picture after a failure.
 created: 2026-12-29
 closed: 2026-12-29
 resolution: fixed
@@ -8,10 +8,17 @@ resolution: fixed
 
 # Wikimedia pictures were not shown
 
-**Fixed:** the app gets the thumbnail of 1280 pixels, then the one of 960, and the
-original last. When a site gets too many requests, the app stops and tells the
-reason. The prompt gives Claude the maximum of 4 pictures. The tests use a fake site:
-when this file was made, no real question had confirmed the fix.
+**Fixed:** in a general way, for all sites:
+
+- The prompt asks for a picture of 1000 to 1500 pixels wide, and not for the original
+  file.
+- When a picture does not load, the app asks Claude one time for another one, and gives the
+  reason.
+- The app tries each address one time. The prompt gives Claude the maximum of 4 pictures.
+
+The first fix changed each Wikimedia address to that of a thumbnail. We removed it: the app
+must not have code for one site. The tests use a fake site. No real question has confirmed
+the general fix.
 
 ## What happened
 

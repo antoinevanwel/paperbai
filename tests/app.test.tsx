@@ -386,6 +386,89 @@ test("a picture in a reply is loaded and goes to the tablet with the text", asyn
   expect(gray(RESPONSE.standard.x + RESPONSE.standard.w / 2, RESPONSE.standard.y + 43 + 24 + 200)).toBe(0)
 })
 
+/** The app with a reply that has two pictures, of which the site has only the first. `other` is the message about the second. */
+async function missingPicture(app: TestApp) {
+  let png = encodeImage({ data: new Uint8Array(30 * 20 * 4).fill(255), width: 30, height: 20 })
+  let calls: string[] = []
+  let server = serve({
+    port: 0,
+    fetch: req => {
+      calls.push(req.url)
+      if (!req.url.startsWith("/good")) return new Response("", { status: 404 })
+      return new Response(png as Uint8Array<ArrayBuffer>, { headers: { "content-type": "image/png" } })
+    },
+  })
+  let at = (path: string) => `http://127.0.0.1:${server.port}${path}`
+  let s = await setup(app)
+  await s.stroke([300, 1400], [700, 1400])
+  await s.tap("send")
+  s.asked[0].answer(answer(`Look:\n\n![A box](${at("/good-1.png")})\n\n![A cat](${at("/gone.png")})`))
+  await app.until(() => s.asked.length === 2)
+  await app.settle()
+  let [other] = s.asked[1].content
+  return { ...s, at, calls, server, other: other.type === "text" ? other.text : "" }
+}
+
+test("a picture that does not load is replaced by another one of Claude", async app => {
+  let { root, asked, at, calls, server, other } = await missingPicture(app)
+  expect(asked[1].content.length).toBe(1)
+  expect(other).toContain(`1. ${at("/gone.png")} (The address does not work: HTTP 404.)`)
+  expect(other.includes(at("/good-1.png"))).toBe(false)
+  expect(root.findAll({ text: "Looking for another image…" }).length > 0).toBe(true)
+  asked[1].answer(answer(`1. ![Another cat](${at("/good-2.png")})`))
+  await app.until(() => root.findAll({ text: "Another cat" }).length > 0)
+  await app.settle()
+  server.close()
+  expect(root.findAll({ text: "A box" }).length > 0).toBe(true)
+  expect(asked.length).toBe(2)
+  expect(calls.sort()).toEqual(["/gone.png", "/good-1.png", "/good-2.png"])
+})
+
+test("Claude is asked for another picture only one time", async app => {
+  let { root, asked, at, calls, server } = await missingPicture(app)
+  asked[1].answer(answer(`1. ![Another cat](${at("/gone-2.png")})`))
+  let note = "(Image not shown: Another cat. The address does not work: HTTP 404.)"
+  await app.until(() => root.findAll({ text: note }).length > 0)
+  await app.settle()
+  server.close()
+  expect(asked.length).toBe(2)
+  expect(calls.length).toBe(3)
+})
+
+test("without another picture the reply shows the reason", async app => {
+  let { root, asked, at, calls, server, stroke, tap } = await missingPicture(app)
+  let note = "(Image not shown: A cat. The address does not work: HTTP 404.)"
+  // The same address again gets no request.
+  asked[1].answer(answer(`1. ![A cat](${at("/gone.png")})`))
+  await app.until(() => root.findAll({ text: note }).length > 0)
+  await app.settle()
+  server.close()
+  expect(calls.length).toBe(2)
+  // And the next message is sent as usual.
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  expect(asked.length).toBe(3)
+})
+
+test("an error of Claude in the search for another picture does not take the reply away", async app => {
+  let { root, asked, server } = await missingPicture(app)
+  asked[1].fail(new Error("overloaded"))
+  await app.until(() => root.findAll({ text: "(Image not shown: A cat. The address does not work: HTTP 404.)" }).length > 0)
+  await app.settle()
+  server.close()
+  expect(root.findAll({ text: "Look:" }).length > 0).toBe(true)
+})
+
+test("a new chat stops the search for another picture", async app => {
+  let { root, asked, calls, at, server, tap } = await missingPicture(app)
+  await tap("newChat")
+  asked[1].answer(answer(`1. ![Another cat](${at("/good-2.png")})`))
+  await app.settle()
+  server.close()
+  expect(calls.length).toBe(2)
+  expect(root.findAll({ text: "Look:" }).length).toBe(0)
+})
+
 test("the pen writes on the reply, but not on what is there without one", async app => {
   let { session, stroke, tap, asked } = await setup(app)
   let inks = () => {

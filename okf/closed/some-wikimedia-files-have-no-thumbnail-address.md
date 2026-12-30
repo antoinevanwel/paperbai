@@ -2,9 +2,13 @@
 title: Some Wikimedia files still load as originals
 description: The app knows the thumbnail address only for jpg, png, gif and svg, so other types load as original files, which Wikimedia limits.
 created: 2026-12-30
+closed: 2026-12-30
+resolution: obsolete
 ---
 
 # Some Wikimedia files still load as originals
+
+**Obsolete:** the app has no code for one site now. It loads the address that Claude gives.
 
 `addressesOf` in `src/images.ts` makes a thumbnail address for jpg, png, gif and
 svg. For another type, such as webp or tiff, the app loads the original file.
