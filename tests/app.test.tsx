@@ -367,7 +367,7 @@ test("the power button hands the tablet back, and Connect takes it again", async
   await app.advance(20000)
   expect(root.find({ text: "Not connected" }).visible).toBe(true)
   expect(fake.sessions.length).toBe(1)
-  await app.tap(root.find({ text: "Connect" }))
+  await app.tap(root.find({ label: "connect" }))
   await app.until(() => fake.sessions.length === 2)
 })
 
@@ -1014,15 +1014,86 @@ test("the way back from the trace does not connect a tablet that the user discon
   await tap("exit")
   await app.input([{ type: "pointer", action: "move", x: 0, y: 0 }])
   await app.settle()
-  await app.tap(root.find({ text: "Trace" }))
+  await app.tap(root.find({ label: "trace" }))
   await app.settle()
   await app.input([{ type: "pointer", action: "move", x: 0, y: 0 }])
   await app.settle()
-  await app.tap(root.find({ text: "Back" }))
+  await app.tap(root.find({ label: "back" }))
   await app.settle()
   expect(root.find({ text: "Not connected" }).visible).toBe(true)
   expect(fake.sessions.length).toBe(1)
 })
+
+test("the app connects when it starts on the trace", async app => {
+  await storePairing(PAIRING)
+  let fake = fakeServer()
+  let root = await app.mount(() => <App spawn={fake.spawn} claude={fakeClaude().claude} initial="/trace" />)
+  await app.until(() => fake.sessions.length === 1 && images(fake.sessions[0]).length === 1)
+  await app.settle()
+  expect(root.find({ text: /^Nothing sent yet/ }).visible).toBe(true)
+  await app.link("/")
+  await app.settle()
+  expect(root.find({ text: "Connected by USB" }).visible).toBe(true)
+  expect(fake.sessions.length).toBe(1)
+})
+
+test("a new chat empties the trace, and a late reply does not come back in it", async app => {
+  let { root, stroke, tap, asked } = await setup(app, false)
+  let count = () => root.findAll({ text: /^Sent to Claude at/ }).length
+  let empty = () => root.findAll({ text: /^Nothing sent yet/ }).some(n => n.visible)
+  await app.link("/trace")
+  let send = async () => {
+    await stroke([300, 1400], [700, 1400])
+    await tap("send")
+    await app.settle()
+  }
+  await send()
+  asked[0].answer(answer("<transcript>First</transcript>\n\nYes."))
+  await app.settle()
+  await send()
+  expect(count()).toBe(2)
+  await tap("newChat")
+  await app.settle()
+  expect([count(), empty()]).toEqual([0, true])
+  asked[1].tool("WebSearch", { query: "late" })
+  asked[1].answer(answer("<transcript>Second</transcript>\n\nYes."))
+  await app.settle()
+  expect([count(), empty()]).toEqual([0, true])
+  await send()
+  expect([count(), empty()]).toEqual([1, false])
+})
+
+/** Opens the trace, writes a line, and gives the boxes of the tablet's screen and of the trace of a message. */
+async function screenOnTrace(app: TestApp) {
+  let { root, stroke, tap, asked, down } = await setup(app, false)
+  await app.link("/trace")
+  await stroke([300, 1400], [700, 1400])
+  await tap("send")
+  asked[0].answer(answer("Hello there."))
+  await app.settle()
+  let screen = root.find({ label: "preview" })
+  expect(screen.find({ text: "Hello there." }).visible).toBe(true)
+  // Also the stroke that the pen still makes, in the middle of the box.
+  let [x, y] = [PAGE_W / 2, BOX.y + BOX.h / 2]
+  let box = screen.box!
+  let scale = Math.min(box.width / PAGE_W, box.height / PAGE_H)
+  let at = [box.width / 2, (box.height - PAGE_H * scale) / 2 + y * scale].map(Math.round) as [number, number]
+  let dark = () => [-2, -1, 0, 1, 2].some(d => screen.pixel(at[0], at[1] + d)[0] < 128)
+  expect(dark()).toBe(false)
+  await down([[x - 200, y], [x + 200, y]])
+  expect(dark()).toBe(true)
+  return { screen: box, message: root.find({ text: /^Sent to Claude at/ }).box! }
+}
+
+test("the trace shows the screen of the tablet beside the messages", async app => {
+  let { screen, message } = await screenOnTrace(app)
+  expect(screen.x > message.x + message.width).toBe(true)
+})
+
+test("the trace shows the screen of the tablet above the messages in a narrow window", async app => {
+  let { screen, message } = await screenOnTrace(app)
+  expect(screen.y + screen.height <= message.y).toBe(true)
+}, { size: [500, 900] })
 
 test("the trace goes to a new message, also when the user scrolled down", async app => {
   let { root, stroke, tap, asked } = await setup(app)

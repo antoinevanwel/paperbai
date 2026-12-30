@@ -18,7 +18,7 @@ how the parts work.
 | `index.tsx` | The window. |
 | `app.tsx` | The routes, and the layout around the pages. |
 | `state.ts` | What the pages share: the link, the chat, and the notice. |
-| `routes/` | The pages: `/` connects to the tablet, `/setup` disconnects from it, `/trace` shows what was sent. |
+| `routes/` | The pages: `/` connects to the tablet, `/setup` disconnects from it, `/trace` shows what was sent, and the screen of the tablet. |
 | `chat.tsx` | The flow between the tablet and Claude. |
 | `components/tablet-page.tsx` | The screen of the tablet. |
 | `layout.ts` | The geometry of the screen, and the pages of a long reply. |
@@ -32,11 +32,13 @@ how the parts work.
 | `tablet.ts` | The steps of the setup, the link, and `settings.json`. |
 | `pairing.ts` | The files with the key of the app and the key of the tablet. |
 | `components/setup-panel.tsx` | The form of the setup. |
-| `components/link-bar.tsx` | The status of the link, and Connect. |
+| `components/link-bar.tsx` | The status of the link. |
+| `components/connect-button.tsx` | The plug: connects or disconnects. |
 | `components/claude-bar.tsx` | The status of Claude. |
 | `components/status-line.tsx` | The line that both use. |
+| `components/icon-button.tsx` | A button with only an icon. |
 | `components/theme-button.tsx` | The moon or the sun: makes the window dark or light. |
-| `components/tablet-preview.tsx` | A copy of the screen of the tablet, only for development (`--preview`). |
+| `components/tablet-preview.tsx` | A copy of the screen of the tablet: on `/trace`, and with `--preview` also on `/`. |
 
 - The route tree is in `src/app.tsx`, not in `src/index.tsx` as the notes of the
   router say. Keep it there: the tests mount `<App>` with a fake tablet and a fake

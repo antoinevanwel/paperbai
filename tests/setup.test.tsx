@@ -133,7 +133,7 @@ test("on the first start the app asks for the setup, and connects to nothing", a
   await app.settle()
   expect(root.find({ text: "Set up your tablet" }).visible).toBe(true)
   expect(root.findAll({ text: "Cancel" }).length).toBe(0)
-  expect(root.findAll({ text: "Connect" }).length).toBe(0)
+  expect(root.findAll({ label: "connect" }).length).toBe(0)
 })
 
 test("the setup shows its steps, then what went wrong, and can be tried again", async app => {

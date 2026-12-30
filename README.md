@@ -37,7 +37,7 @@ for example after a reset, click "Set up tablet".
 
 While the app is connected, it replaces the UI of the tablet. To get the UI of the
 tablet back, tap Exit or press the power button of the tablet. Press the power
-button again to put the tablet to sleep. To continue, click Connect in the app.
+button again to put the tablet to sleep. To continue, click the plug in the app.
 
 ## Use the app
 
@@ -91,9 +91,10 @@ for the chat.
 
 | Part | What it shows |
 |---|---|
-| Tablet | The status of the connection, and Connect or Disconnect. While the tablet is connected, also the version of the remlink server on it. "Set up tablet" appears after an error. |
+| Tablet | The status of the connection. While the tablet is connected, also the version of the remlink server on it. "Set up tablet" appears after an error. |
 | Claude | If Claude can answer, or what it does now. After the first reply, also the model and the used part of the context window. |
-| Trace | Opens the page with the data that the app sent. |
+| Plug | Connects to the tablet. While the app is connected, the plug has a line through it, and a click disconnects. |
+| Magnifying glass | Opens the trace: the page with the data that the app sent. |
 | Moon or sun | Makes the window dark (moon) or light (sun). The screen of the tablet does not change. |
 
 The app looks for Claude Code and its login when it starts, and after an error.
@@ -101,7 +102,8 @@ If there is a problem, correct it, and click "Check again".
 
 ### See what the app sends
 
-Click "Trace" to see each message to Claude, the newest first:
+Click the magnifying glass to see each message to Claude, the newest first. The page
+also shows a copy of the screen of the tablet, with what you write.
 
 | Part | What it shows |
 |---|---|
@@ -113,7 +115,8 @@ Click "Trace" to see each message to Claude, the newest first:
 
 The page does not show the instructions that the app gives to Claude at the start of
 a conversation (`src/prompt.ts`), or the data between the app and the tablet. The
-app keeps the trace only in memory. It is gone when you close the app.
+app keeps the trace only in memory. It is gone when you start a new chat, or close
+the app.
 
 ## Use WiFi
 
@@ -145,7 +148,7 @@ rm-ssh-over-wlan off
 | Command | Function |
 |---|---|
 | `bun run dev` | Starts the dev server and the app. |
-| `bun run dev:preview` | The same, and the window also shows a small copy of the screen of the tablet. |
+| `bun run dev:preview` | The same, and the page with the status also shows a small copy of the screen of the tablet. |
 | `bun run check` | Builds the app and checks the types. |
 | `bun run test` | Runs the tests. Do not use `bun test`. |
 | `bun run okf` | Makes the lists of the bugs, the open issues and the notes in `okf/`, and checks the files. |

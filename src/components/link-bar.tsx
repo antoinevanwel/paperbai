@@ -1,5 +1,5 @@
-// The status of the link to the tablet, Connect, and what the tablet needs. A
-// LAYOUT component.
+// The status of the link to the tablet, and what the tablet needs. A LAYOUT
+// component.
 
 import { Show } from "solid-js"
 import { Button } from "@solidrt/components"
@@ -12,7 +12,6 @@ const TONE = { idle: "off", connecting: "busy", installing: "busy", connected: "
 export function LinkBar(props: { tablet: Tablet }) {
   let navigate = useNavigate()
   let status = () => props.tablet.link.status()
-  let idle = () => status().state === "idle"
   /** The server tells its version at each connection. */
   let server = () => {
     let s = status()
@@ -23,9 +22,6 @@ export function LinkBar(props: { tablet: Tablet }) {
       <Show when={status().state === "error"}>
         <Button onPress={() => navigate("/setup")}>Set up tablet</Button>
       </Show>
-      <Button variant={idle() ? "primary" : "secondary"} onPress={() => (idle() ? props.tablet.start() : props.tablet.link.disconnect())}>
-        {idle() ? "Connect" : "Disconnect"}
-      </Button>
     </StatusLine>
   )
 }

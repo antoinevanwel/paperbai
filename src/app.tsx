@@ -1,8 +1,11 @@
 // The pages of the window, and the layout around them. The layout holds the link
-// to the tablet and the conversation: a page only shows them.
+// to the tablet and the conversation: a page only shows them. It connects to the
+// tablet, so this does not depend on the page that the app starts on: a reload
+// starts on the page that was there.
 
 import { SafeArea } from "@solidrt/components"
-import { Outlet, Route, Router } from "@solidrt/router"
+import { Outlet, Route, Router, useLocation, useNavigate } from "@solidrt/router"
+import { createEffect, createMemo } from "solid-js"
 import { createChat } from "./chat"
 import { createClaude, type Claude } from "./claude.ts"
 import { createNotice } from "./notice.ts"
@@ -14,12 +17,12 @@ import { AppContext } from "./state.ts"
 import { createTablet, type TabletOptions } from "./tablet.ts"
 import { createTrace } from "./trace.ts"
 
-/** Tests replace the tablet and Claude. `preview` shows a copy of the tablet's screen, for development. */
-type AppProps = TabletOptions & { claude?: Claude; preview?: boolean }
+/** Tests replace the tablet and Claude, and start on another page with `initial`. `preview` shows a copy of the tablet's screen on the chat page, for development. */
+type AppProps = TabletOptions & { claude?: Claude; preview?: boolean; initial?: string }
 
 export function App(props: AppProps) {
   return (
-    <Router initial="/">
+    <Router initial={props.initial ?? "/"}>
       <Route path="/" component={() => <Layout spawn={props.spawn} remote={props.remote} claude={props.claude} preview={props.preview} />}>
         <Route path="/" component={ChatPage} />
         <Route path="/setup" component={SetupPage} />
@@ -34,6 +37,20 @@ function Layout(props: AppProps) {
   let tablet = createTablet({ spawn: props.spawn, remote: props.remote })
   let trace = createTrace(props.claude ?? createClaude({ systemPrompt: SYSTEM_PROMPT, tools: ["WebSearch", "WebFetch"] }))
   let chat = createChat({ link: tablet.link, claude: trace.claude, flash: notice.flash, onPictures: trace.pictures })
+  let location = useLocation()
+  let navigate = useNavigate()
+  // At the start, and when the user leaves the setup, which disconnects. Not at
+  // each change of the page: a tablet that the user disconnected stays so.
+  let inSetup = createMemo(() => location()?.path === "/setup")
+  createEffect(
+    () => inSetup(),
+    inSetup => {
+      if (inSetup) return
+      void tablet.start().then(known => {
+        if (!known) void navigate("/setup", { reset: true })
+      })
+    },
+  )
   return (
     <AppContext value={{ ...notice, tablet, chat, trace, preview: props.preview === true }}>
       <SafeArea>

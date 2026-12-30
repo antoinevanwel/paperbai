@@ -1,5 +1,5 @@
 // The path /setup: the setup of a tablet, for the first one or once more. The
-// page disconnects when it opens. The chat page connects again.
+// page disconnects when it opens. The layout (app.tsx) connects again after it.
 
 import { onSettled, useContext } from "solid-js"
 import { onBack } from "@solidrt/core"

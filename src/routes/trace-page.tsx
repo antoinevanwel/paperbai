@@ -1,24 +1,33 @@
 // The path /trace: the messages that went to Claude, the newest first, with their
-// images, the transcriptions that came back, and the requests to the web.
+// images, the transcriptions that came back, and the requests to the web. Beside
+// them, or above them in a narrow window, is a copy of the tablet's screen.
 
 import { createEffect, createMemo, For, Show, useContext } from "solid-js"
-import { Button, Card, Image, Text, View, VirtualList } from "@solidrt/components"
-import { pct, type Virtualizer } from "@solidrt/core"
+import { Card, Image, Text, View, VirtualList } from "@solidrt/components"
+import { capabilities, pct, type LayoutProps, type Virtualizer } from "@solidrt/core"
 import { useNavigate } from "@solidrt/router"
 import { fromBase64, type ContentBlock } from "@/claude.ts"
+import { IconButton, lineIcon } from "@/components/icon-button"
+import { TabletPreview } from "@/components/tablet-preview"
 import { formatBytes, formatTime } from "@/format.ts"
 import { AppContext } from "@/state.ts"
 import { PAGE_EDGE } from "@/theme.ts"
 import type { TraceEntry, WebRequest } from "@/trace.ts"
 
-const WIDTH = 720
+const WIDTH = 1200
+
+const ARROW_LEFT = lineIcon(`<path d="M20 12H4M11 5l-7 7 7 7"/>`)
 
 const WEB_LABELS: Record<WebRequest["kind"], string> = { search: "Web search", page: "Web page", picture: "Picture" }
 
 export function TracePage() {
-  let { trace } = useContext(AppContext)
+  let { trace, chat } = useContext(AppContext)
   let navigate = useNavigate()
   let list!: Virtualizer
+  let wide = () => capabilities.windowSizeClass === "expanded"
+  // Wide: from the top of the list, as high as its width asks for.
+  let preview = (): LayoutProps =>
+    wide() ? { flex: 2, minWidth: 0, maxHeight: pct(100), alignSelf: "flex-start" } : { width: pct(100), height: pct(40), flexShrink: 0 }
   // The list keeps its rows in place when one comes in above them: go to the new one.
   createEffect(
     () => trace.entries().length,
@@ -28,18 +37,21 @@ export function TracePage() {
   return (
     <View layout={{ flex: 1, alignItems: "center", padding: 16, gap: 16 }}>
       <View layout={{ width: "100%", maxWidth: WIDTH, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <IconButton label="back" icon={ARROW_LEFT} onPress={() => void navigate("/", { reset: true })} />
         <Text variant="heading" layout={{ flex: 1 }}>Trace</Text>
-        <Button variant="secondary" onPress={() => void navigate("/", { reset: true })}>Back</Button>
       </View>
-      <VirtualList
-        each={trace.entries()}
-        keyed={entry => entry.id}
-        layout={{ width: "100%", maxWidth: WIDTH, flex: 1, minHeight: 0 }}
-        virtualizerRef={v => (list = v)}
-        fallback={<Text color="textMuted">Nothing sent yet. This page shows each message to Claude after you tap Send on the tablet.</Text>}
-      >
-        {entry => <Entry entry={entry()} />}
-      </VirtualList>
+      <View layout={{ width: "100%", maxWidth: WIDTH, flex: 1, minHeight: 0, flexDirection: wide() ? "row-reverse" : "column", gap: 16 }}>
+        <TabletPreview chat={chat} layout={preview()} />
+        <VirtualList
+          each={trace.entries()}
+          keyed={entry => entry.id}
+          layout={{ flex: 3, minWidth: 0, minHeight: 0 }}
+          virtualizerRef={v => (list = v)}
+          fallback={<Text color="textMuted">Nothing sent yet. This page shows each message to Claude after you tap Send on the tablet.</Text>}
+        >
+          {entry => <Entry entry={entry()} />}
+        </VirtualList>
+      </View>
     </View>
   )
 }

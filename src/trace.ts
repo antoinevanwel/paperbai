@@ -1,6 +1,6 @@
 // The trace: what leaves this computer for a conversation, and the transcription
 // that comes back. It stands between the chat and Claude, so no message can go
-// around it. It is only in memory: it is gone when the app stops.
+// around it. It is only in memory: it is gone when the app stops, and at a new chat.
 
 import { createSignal } from "solid-js"
 import type { Claude, ContentBlock } from "./claude.ts"
@@ -51,6 +51,11 @@ export function createTrace(claude: Claude) {
         change(id, () => ({ outcome: { state: "failed", message: errorText(e) } }))
         throw e
       }
+    },
+    // A message that is still on its way fails now, or its late answer finds no entry.
+    newChat() {
+      setEntries([])
+      claude.newChat()
     },
   }
 

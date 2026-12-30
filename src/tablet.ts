@@ -43,8 +43,6 @@ export function createTablet(options: TabletOptions = {}) {
 
   /** Counts the calls of start and stop: a start that still reads its files does not connect after a later stop. */
   let calls = 0
-  /** Whether open() connects: at the start of the app, and after a stop. Not after a disconnect by the user. */
-  let connectOnOpen = true
 
   async function checkKnown() {
     let found = (await loadPairing()) !== null
@@ -85,7 +83,6 @@ export function createTablet(options: TabletOptions = {}) {
 
   /** Connects. Resolves to false when the app does not know a tablet: it then needs the setup. */
   async function start(): Promise<boolean> {
-    connectOnOpen = false
     let call = ++calls
     if (!(await checkKnown())) return false
     let stored = await loadSettings()
@@ -100,12 +97,9 @@ export function createTablet(options: TabletOptions = {}) {
     /** A signal: whether the app was set up with a tablet. `start` and `stop` look for it. */
     known,
     start,
-    /** For when the chat page opens: `start`, but a tablet that the user disconnected stays so. */
-    open: async (): Promise<boolean> => (connectOnOpen ? start() : checkKnown()),
     /** Disconnects, for the setup of a tablet. */
     async stop() {
       calls++
-      connectOnOpen = true
       link.disconnect()
       await checkKnown()
     },
