@@ -107,7 +107,7 @@ export function createTablet(options: TabletOptions = {}) {
     async setUp(password: string, useWifi: boolean, onStep: (text: string) => void): Promise<string> {
       onStep("Connecting to the tablet…")
       // With the pairing that the app has, the tablet gets no second key.
-      await storePairing(await remote.pairTablet({ password, comment: "paperbai", pairing: (await loadPairing()) ?? undefined }))
+      await storePairing(await remote.pairTablet({ password, comment: "Paperbai", pairing: (await loadPairing()) ?? undefined }))
       onStep("Installing on the tablet…")
       // The link would do this too, but here the setup shows it when it fails.
       await remote.installServer(USB_HOST, ssh)

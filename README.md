@@ -1,4 +1,4 @@
-# paperbai
+# Paperbai
 
 Talk to Claude in handwriting on a reMarkable 2. Write in the box on the
 tablet and tap Send. The answer of Claude comes back on the screen of the
@@ -23,6 +23,8 @@ tablet.
 2. The app shows the setup. Connect the tablet by USB, type the password of the
    tablet, and click "Set up".
 3. Write in the box on the tablet, and tap Send.
+
+![The setup page, with the steps, the field for the password, and the WiFi option](renders/setup-page.png)
 
 The setup is necessary only one time. It does these steps:
 

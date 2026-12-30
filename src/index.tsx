@@ -9,7 +9,7 @@ applyTheme()
 void loadTheme()
 
 render(() => (
-  <Window title="paperbai" style={{ backgroundColor: theme.color.background }}>
+  <Window title="Paperbai" style={{ backgroundColor: theme.color.background }}>
     <App preview={argv.includes("--preview")} />
   </Window>
 ))
