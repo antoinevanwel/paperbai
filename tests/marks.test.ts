@@ -7,28 +7,26 @@ const MARKS = AREAS.standard
 
 let pen = (...points: number[]): Chunk => ({ points, width: 4, eraser: false })
 let eraser = (...points: number[]): Chunk => ({ points, width: 24, eraser: true })
-let mark = (chunk: Chunk): Mark => ({ ...chunk, row: 0 })
 let round = (marks: Mark[]) => marks.map(m => m.points.map(v => Math.round(v * 100) / 100))
 
 test("a mark is in the reply's pixels", () => {
-  let [m] = marksOf(pen(100, 200, 300, 250), MARKS, 12, 500)
+  let [m] = marksOf(pen(100, 200, 300, 250), MARKS, 500)
   expect(m.points).toEqual([100, 700, 300, 750])
-  expect(m.row).toBe(12)
 })
 
 test("a stroke is a mark only where it is on the reply", () => {
   let bottom = MARKS.y + MARKS.h
   // Down into the box, and back.
-  expect(round(marksOf(pen(100, bottom - 100, 100, bottom + 100, 300, bottom + 100, 300, bottom - 100), MARKS, 0, 0))).toEqual([
+  expect(round(marksOf(pen(100, bottom - 100, 100, bottom + 100, 300, bottom + 100, 300, bottom - 100), MARKS, 0))).toEqual([
     [100, bottom - 100, 100, bottom],
     [300, bottom, 300, bottom - 100],
   ])
-  expect(marksOf(pen(300, BOX.y + 100, 400, BOX.y + 100), MARKS, 0, 900)).toEqual([])
+  expect(marksOf(pen(300, BOX.y + 100, 400, BOX.y + 100), MARKS, 900)).toEqual([])
 })
 
 test("the eraser cuts a line in two", () => {
   // 12 for the eraser and 2 for the line's round end, on each side.
-  let left = erased([pen(100, 500, 300, 500, 500, 500), eraser(250, 400, 250, 600)].map(mark))
+  let left = erased([pen(100, 500, 300, 500, 500, 500), eraser(250, 400, 250, 600)])
   expect(round(left)).toEqual([[100, 500, 236, 500], [264, 500, 300, 500, 500, 500]])
 })
 
@@ -36,14 +34,14 @@ test("the eraser removes what it covers, and only what was there before it", () 
   let line = pen(100, 500, 200, 500)
   let dot = pen(150, 505, 150, 505)
   let over = eraser(80, 500, 220, 500)
-  expect(erased([line, dot, over].map(mark))).toEqual([])
-  expect(round(erased([over, line, dot].map(mark)))).toEqual([line.points, dot.points])
+  expect(erased([line, dot, over])).toEqual([])
+  expect(round(erased([over, line, dot]))).toEqual([line.points, dot.points])
 })
 
 test("the eraser leaves the lines it does not touch", () => {
   let line = pen(100, 500, 300, 500)
-  expect(round(erased([line, eraser(100, 520, 300, 520)].map(mark)))).toEqual([line.points])
-  expect(round(erased([line, eraser(90, 480, 310, 484)].map(mark)))).toEqual([line.points])
+  expect(round(erased([line, eraser(100, 520, 300, 520)]))).toEqual([line.points])
+  expect(round(erased([line, eraser(90, 480, 310, 484)]))).toEqual([line.points])
 })
 
 test("ink in the box is told from ink on the reply", () => {
@@ -51,7 +49,7 @@ test("ink in the box is told from ink on the reply", () => {
   expect(inBox(pen(300, 500, 400, 500))).toBe(false)
 })
 
-let page = (reply: object, more: Partial<InkPage> = {}): InkPage => ({ reply, view: "standard", writable: true, row: 0, top: 0, ...more })
+let page = (reply: object, more: Partial<InkPage> = {}): InkPage => ({ reply, view: "standard", writable: true, top: 0, ...more })
 /** One stroke in the box, and one on the reply. */
 let boxed = pen(300, BOX.y + 100, 400, BOX.y + 100)
 let onReply = pen(300, 500, 400, 500)
@@ -64,9 +62,8 @@ test("ink goes to the box or to the reply, and stays on its lines when the reply
   expect(round(first.marks)).toEqual([onReply.points])
   // The same ink after paging, with a new stroke at the same place on the screen.
   let again = pen(...onReply.points)
-  let paged = sort([boxed, onReply, again], page(reply, { row: 10, top: 430 }))
+  let paged = sort([boxed, onReply, again], page(reply, { top: 430 }))
   expect(round(paged.marks)).toEqual([onReply.points, [300, 930, 400, 930]])
-  expect(paged.marks.map(m => m.row)).toEqual([0, 10])
 })
 
 test("ink on a reply is gone with the reply, and the ink in the box stays", () => {
@@ -81,7 +78,7 @@ test("the full view takes the ink out of the box, and it stays on the page after
   let sort = createInkSorter()
   let reply = {}
   sort([boxed], page(reply))
-  let full = sort([boxed], page(reply, { view: "full", row: 2, top: 86 }))
+  let full = sort([boxed], page(reply, { view: "full", top: 86 }))
   let moved = [[300, BOX.y + 186, 400, BOX.y + 186]]
   expect([round(full.marks), full.box]).toEqual([moved, []])
   let back = sort([boxed], page(reply))
@@ -113,8 +110,8 @@ test("ink that undo took away and redo brings back has its old place", () => {
   let sort = createInkSorter()
   let reply = {}
   sort([onReply], page(reply))
-  expect(sort([], page(reply, { row: 10, top: 430 })).marks).toEqual([])
-  expect(round(sort([onReply], page(reply, { row: 10, top: 430 })).marks)).toEqual([onReply.points])
+  expect(sort([], page(reply, { top: 430 })).marks).toEqual([])
+  expect(round(sort([onReply], page(reply, { top: 430 })).marks)).toEqual([onReply.points])
 })
 
 let lines = (n: number): Row[] => Array.from({ length: n }, () => ({ h: 43 }))
@@ -135,7 +132,7 @@ test("the full view always has a blank page below the text and the ink", () => {
   // An empty page is that already.
   expect(lastPage(pageRows(lines(1), "full", 0, 0), height)).toBe(0)
   expect(lastPage(pageRows(lines(60), "full", 0, 0), height)).toBe(60)
-  let ink = inkEnd([mark(pen(300, 1500, 400, 1500))])
+  let ink = inkEnd([pen(300, 1500, 400, 1500)])
   let rows = pageRows(lines(1), "full", ink, 0)
   let start = rowsHeight(rows, 0, lastPage(rows, height))
   expect(start >= ink && start < ink + 43).toBe(true)

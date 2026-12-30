@@ -64,14 +64,22 @@ async function setup(app: TestApp) {
   return { ...ai, fake, root, session, down, up, stroke, center, tap, sent }
 }
 
-/** The images of a message, as readers of the gray at a point of the tablet's screen. */
+/** The images of a message: strips of the reply, or the box. All have the full width of the screen. */
 function pictures(content: ContentBlock[]) {
   return content.flatMap(block => {
     if (block.type !== "image") return []
     let img = decodeImage(Uint8Array.from(atob(block.source.data), c => c.charCodeAt(0)))
-    let from = [MARKS.standard, MARKS.full, BOX].find(r => r.h === img.height)!
-    expect([img.width, img.height]).toEqual([from.w, from.h])
-    return [{ from, gray: (x: number, y: number) => img.data[((y - from.y) * img.width + x - from.x) * 4] }]
+    expect(img.width).toBe(PAGE_W)
+    let gray = (x: number, y: number) => img.data[(y * img.width + x) * 4]
+    /** Where the lines of ink start that cross a column. */
+    let lines = (x: number) => Array.from({ length: img.height }, (_, y) => y).filter(y => gray(x, y) < 128 && (y === 0 || gray(x, y - 1) >= 128))
+    /** How many dark pixels there are where the lines of a reply start. */
+    let text = () => {
+      let dark = 0
+      for (let y = 0; y < img.height; y++) for (let x = RESPONSE.standard.x; x < 200; x++) if (gray(x, y) < 128) dark++
+      return dark
+    }
+    return [{ height: img.height, gray, lines, text }]
   })
 }
 
@@ -304,21 +312,20 @@ test("the pen writes on the reply, but not on what is there without one", async 
 
 test("a marked reply goes to Claude with its marks, before the box", async app => {
   let { stroke, tap, sent, asked } = await replied(app, "Hello there.")
-  await stroke([300, 800], [700, 800])
+  await stroke([300, 120], [700, 120])
   await stroke([300, 1500], [700, 1500])
   sent()
   await tap("send")
   expect(asked[1].content.map(b => b.type)).toEqual(["text", "image", "text", "image"])
   let [reply, box] = pictures(asked[1].content)
-  expect(reply.gray(500, 800)).toBe(0)
-  expect(reply.gray(500, 900)).toBe(255)
-  let dark = 0
-  for (let y = RESPONSE.standard.y; y < RESPONSE.standard.y + 60; y++) for (let x = RESPONSE.standard.x; x < RESPONSE.standard.x + 300; x++) if (reply.gray(x, y) < 128) dark++
-  expect(dark > 100).toBe(true) // the text is there
-  expect(box.gray(500, 1500)).toBe(0)
+  expect(reply.lines(600).length).toBe(1)
+  expect(reply.text() > 100).toBe(true)
+  expect(reply.height < 300).toBe(true) // and not the blank page below it
+  expect(box.height).toBe(BOX.h)
+  expect(box.gray(500, 1500 - BOX.y)).toBe(0)
   // The tablet has neither ink any more.
   let pushed = sent()
-  for (let [x, y] of [[500, 800], [500, 1500]]) {
+  for (let [x, y] of [[500, 120], [500, 1500]]) {
     let last = pushed.filter(i => inRect(i.rect, x, y)).at(-1)!
     expect((await grayOf(last))(x, y)).toBe(255)
   }
@@ -336,7 +343,7 @@ test("without marks only the box is sent, and marks alone can be sent", async ap
   expect(asked[2].content.map(b => b.type)).toEqual(["text", "image"])
 })
 
-test("a mark stays with its text on a long reply, and each marked page is sent", async app => {
+test("a mark stays with its text on a long reply, and marks near each other are sent as one image", async app => {
   let { stroke, tap, sent, asked } = await replied(app, LONG)
   await stroke([600, 1000], [900, 1000])
   sent()
@@ -351,10 +358,38 @@ test("a mark stays with its text on a long reply, and each marked page is sent",
   expect(page(700, 1000)).toBe(0)
   expect(page(700, 500)).toBe(255)
   await tap("send")
-  let [first, second, ...more] = pictures(asked[1].content)
+  let [strip, ...more] = pictures(asked[1].content)
   expect(more.length).toBe(0)
-  expect([first.gray(700, 1000), first.gray(700, 500)]).toEqual([0, 255])
-  expect([second.gray(700, 1000), second.gray(700, 500)]).toEqual([255, 0])
+  let [upper, lower, ...others] = strip.lines(700)
+  expect(others).toEqual([])
+  expect(Math.abs(lower - upper - Math.abs(500 + step - 1000)) <= 1).toBe(true)
+  expect(strip.height < 600).toBe(true)
+})
+
+test("marks far from each other on a long reply are sent as two strips, with the lines around them", async app => {
+  let { stroke, tap, asked } = await replied(app, LONG)
+  await stroke([600, 200], [900, 200])
+  await tap("scrollDown")
+  await tap("scrollDown")
+  await stroke([600, 800], [900, 800])
+  await tap("send")
+  expect(asked[1].content.map(b => b.type)).toEqual(["text", "image", "image"])
+  for (let strip of pictures(asked[1].content)) {
+    expect(strip.lines(700).length).toBe(1)
+    expect(strip.text() > 500).toBe(true)
+    expect(strip.height < 500).toBe(true)
+  }
+})
+
+test("a small mark in the full view does not send the full page", async app => {
+  let { stroke, tap, asked } = await replied(app, LONG)
+  await tap("view")
+  await stroke([700, 900], [710, 900])
+  await tap("send")
+  let [strip, ...more] = pictures(asked[1].content)
+  expect(more.length).toBe(0)
+  expect(strip.lines(705).length).toBe(1)
+  expect(strip.height < 500).toBe(true)
 })
 
 test("undo takes a mark away on another page than it was made on", async app => {
@@ -395,7 +430,7 @@ test("clear empties the box, and the ink on the reply stays", async app => {
   await tap("redo")
   await tap("send")
   expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
-  expect(pictures(asked[1].content)[0].gray(500, 800)).toBe(0)
+  expect(pictures(asked[1].content)[0].lines(500).length).toBe(1)
 })
 
 test("clear removes all ink in the full view", async app => {
@@ -417,8 +452,7 @@ test("clear leaves the ink of the full view that was made where the box is", asy
   await tap("clear")
   await tap("send")
   expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
-  expect(pictures(asked[1].content)[0].from).toEqual(MARKS.full)
-  expect(pictures(asked[1].content)[0].gray(500, 1500)).toBe(0)
+  expect(pictures(asked[1].content)[0].lines(500).length).toBe(1)
 })
 
 test("a failed send keeps the marks for the next", async app => {
@@ -448,7 +482,10 @@ test("the bar takes no ink, and a stroke into it ends at its edge", async app =>
   await stroke([1300, 500], [1300, y + h / 2])
   await tap("send")
   expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"]) // nothing in the box
-  expect(pictures(asked[1].content)[0].gray(1300, y - 20)).toBe(0)
+  // From where it started to the bar, and no more.
+  let [strip] = pictures(asked[1].content)
+  let dark = Array.from({ length: strip.height }, (_, at) => strip.gray(1300, at)).filter(g => g < 128).length
+  expect(Math.abs(dark - (y - 500)) < 12).toBe(true)
 })
 
 test("scroll up and down are gray when there is nothing to scroll", async app => {
@@ -484,23 +521,23 @@ test("the full view has no box, and ink on the full page", async app => {
   expect([page(300, ACTION_BAR.standard.y + 1), page(300, BOX.y - 2), page(300, ACTION_BAR.full.h - 2)]).toEqual([0, 0, 255])
 })
 
-test("a full page goes to Claude as one image, without the hint on it", async app => {
+test("a page of writing goes to Claude as one image, without the hint on it", async app => {
   let { root, stroke, tap, sent, asked } = await setup(app)
   await tap("view")
-  await stroke([300, 400], [700, 400])
-  await stroke([300, 1700], [700, 1700])
+  // Over the hint, and to the end of the page.
+  let ys = Array.from({ length: 11 }, (_, i) => 200 + i * 150)
+  for (let y of ys) await stroke([600, y], [700, y])
   sent()
   await tap("send")
   expect(asked[0].content.map(b => b.type)).toEqual(["image"])
   let [page] = pictures(asked[0].content)
-  expect(page.from).toEqual(MARKS.full)
-  expect([page.gray(500, 400), page.gray(500, 1700)]).toEqual([0, 0])
+  expect(page.lines(650).map(y => y - page.lines(650)[0])).toEqual(ys.map(y => y - 200))
   let dark = 0
-  for (let y = STATUS.full.y; y < STATUS.full.y + 44; y++) for (let x = 72; x < 500; x++) if (page.gray(x, y) < 250) dark++
+  for (let y = 0; y < page.height; y++) for (let x = 72; x < 500; x++) if (page.gray(x, y) < 250) dark++
   expect(dark).toBe(0)
   // The tablet has the ink no more.
-  let last = sent().filter(i => inRect(i.rect, 500, 1700)).at(-1)!
-  expect((await grayOf(last))(500, 1700)).toBe(255)
+  let last = sent().filter(i => inRect(i.rect, 650, 1700)).at(-1)!
+  expect((await grayOf(last))(650, 1700)).toBe(255)
   asked[0].answer(answer("Hello there."))
   await app.settle()
   expect(root.findAll({ text: "Hello there." }).some(n => n.visible)).toBe(true)
@@ -509,7 +546,7 @@ test("a full page goes to Claude as one image, without the hint on it", async ap
   await stroke([300, 1500], [700, 1500])
   await tap("send")
   expect(asked[1].content.map(b => b.type)).toEqual(["text", "image"])
-  expect(pictures(asked[1].content)[0].gray(500, 1500)).toBe(0)
+  expect(pictures(asked[1].content)[0].lines(500).length).toBe(1)
 })
 
 test("the full page takes no ink while Claude thinks", async app => {
@@ -539,7 +576,7 @@ test("ink in the box stays at its place in the full view, and then belongs to th
   await tap("send")
   let images = pictures(asked[1].content)
   expect(images.length).toBe(1)
-  expect(images[0].gray(500, 1500)).toBe(0)
+  expect(images[0].lines(500).length).toBe(1)
 })
 
 test("ink that was in the box before the reply came goes to that reply in the full view", async app => {
@@ -554,7 +591,7 @@ test("ink that was in the box before the reply came goes to that reply in the fu
   let last = sent().filter(i => inRect(i.rect, 500, 1600)).at(-1)!
   expect((await grayOf(last))(500, 1600)).toBe(0)
   await tap("send")
-  expect(pictures(asked[1].content)[0].gray(500, 1600)).toBe(0)
+  expect(pictures(asked[1].content)[0].lines(500).length).toBe(1)
 })
 
 test("the full view scrolls to a blank page below the reply, and back to the end for the box", async app => {
@@ -578,7 +615,7 @@ test("the full view scrolls to a blank page below the reply, and back to the end
   await tap("send")
   let images = pictures(asked[1].content)
   expect(images.length).toBe(1)
-  expect(images[0].gray(500, 1000)).toBe(0)
+  expect(images[0].lines(500).length).toBe(1)
 })
 
 test("the full view fills the page with the reply, also from its end", async app => {
@@ -662,7 +699,7 @@ test("the eraser on the status line does not remove it, and the line is not sent
   await stroke([300, 1500], [700, 1500])
   await tap("send")
   let [box] = pictures(asked[0].content)
-  for (let x = 72; x < 600; x++) expect(box.gray(x, y)).toBe(255)
+  for (let x = 72; x < 600; x++) expect(box.gray(x, y - BOX.y)).toBe(255)
 })
 
 test("a mark stays on its line when the view changes, and undo removes it there", async app => {

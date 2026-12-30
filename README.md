@@ -69,8 +69,9 @@ There are two views:
 - To get a blank page in the full-screen view, scroll down below the reply.
 - When you go to the full-screen view, the ink in the box becomes ink on the page.
   It stays on the page when you go back. Scroll down to see it.
-- Claude gets an image of each page that has ink, and an image of the box if there
-  is ink in it.
+- Claude gets images of only the parts of the reply that have ink, and an image of
+  the box if there is ink in it. Each part has the full width of the page, and
+  some lines above and below the ink. Parts that overlap become one image.
 - If Claude gives an error, tap Send without new ink to send the message again.
 
 A reply can have text, drawings, and a maximum of 4 pictures from the web. The

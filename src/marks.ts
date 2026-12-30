@@ -9,20 +9,20 @@ import { grow, inRect, union, type Rect } from "remlink/rect"
 import { inkBox, type Chunk } from "remlink/strokes"
 import { BOX, MARKS, type PageView } from "./layout.ts"
 
-/** A line on the reply, and the first row of the page it was made on. */
-export type Mark = Chunk & { row: number }
+/** A line on the reply, in the reply's pixels. */
+export type Mark = Chunk
 
 /** A part of a line segment: 0 is its start, 1 its end. */
 type Span = [from: number, to: number]
 
 /** What of `chunk` is in the part `on` of the screen, as ink on the reply. `top` is what to add to y of the screen. */
-export function marksOf(chunk: Chunk, on: Rect, row: number, top: number): Mark[] {
+export function marksOf(chunk: Chunk, on: Rect, top: number): Mark[] {
   // The eraser also works from just outside, with its edge.
   let area = chunk.eraser ? grow(on, chunk.width / 2) : on
   return cut(chunk.points, (x0, y0, x1, y1) => {
     let span = meet(between(x0, x1, area.x, area.x + area.w), between(y0, y1, area.y, area.y + area.h))
     return span ? [span] : []
-  }).map(points => ({ ...chunk, points: points.map((v, i) => (i % 2 ? v + top : v)), row }))
+  }).map(points => ({ ...chunk, points: points.map((v, i) => (i % 2 ? v + top : v)) }))
 }
 
 /** What the tablet shows when ink is made, or looked at again. */
@@ -32,8 +32,6 @@ export type InkPage = {
   view: PageView
   /** Whether the pen can write on the page, next to the box. */
   writable: boolean
-  /** The first row that the page shows. */
-  row: number
   /** What to add to y of the screen to get y on the reply. */
   top: number
 }
@@ -47,19 +45,19 @@ export type InkPage = {
 export function createInkSorter(): (chunks: Chunk[], page: InkPage) => { marks: Mark[]; box: Chunk[] } {
   /** `box`: the chunk was made with the box, and can have ink in it. */
   let places = new WeakMap<Chunk, { reply: object; marks: Mark[]; box: boolean }>()
-  return (chunks, { reply, view, writable, row, top }) => {
+  return (chunks, { reply, view, writable, top }) => {
     let marks: Mark[] = []
     let box: Chunk[] = []
     for (let chunk of chunks) {
       let place = places.get(chunk)
       if (!place) {
-        place = { reply, marks: writable ? marksOf(chunk, MARKS[view], row, top) : [], box: view === "standard" }
+        place = { reply, marks: writable ? marksOf(chunk, MARKS[view], top) : [], box: view === "standard" }
         places.set(chunk, place)
       }
       // The full view has no box: its ink goes to the page, at the same place on
       // the screen. While Claude thinks it stays, and goes to the reply that comes.
       if (place.box && view === "full" && writable) {
-        place.marks = [...(place.reply === reply ? place.marks : []), ...marksOf(chunk, BOX, row, top)]
+        place.marks = [...(place.reply === reply ? place.marks : []), ...marksOf(chunk, BOX, top)]
         place.reply = reply
         place.box = false
       }

@@ -15,6 +15,7 @@ import { PAGE_H, PAGE_W } from "@/page.ts"
 import type { ContextUsage } from "@/claude.ts"
 import { ACTION_BAR, ACTION_BAR_LINE, BOX, BUTTONS, GAUGE, MARKS, RESPONSE, rowsHeight, shownHeight, STATUS, type PageView } from "@/layout.ts"
 import type { Mark } from "@/marks.ts"
+import type { Strip } from "@/strips.ts"
 import { CAPTION_FONT, CAPTION_GAP, FONT, replyLayout, statusFont, statusLine, writable, type Block, type Reply } from "@/reply-layout.ts"
 
 const INK = "#000000"
@@ -103,7 +104,7 @@ export function TabletPage(props: TabletPageProps) {
   )
 }
 
-export type MarkedReplyProps = {
+type MarkedReplyProps = {
   view: PageView
   reply: Reply
   /** The first row shown. */
@@ -114,7 +115,7 @@ export type MarkedReplyProps = {
 }
 
 /** A page of the reply with the marks on it, where the screen has it. A LAYOUT component. */
-export function MarkedReply(props: MarkedReplyProps) {
+function MarkedReply(props: MarkedReplyProps) {
   let layout = createMemo(() => replyLayout(props.reply))
   let area = () => RESPONSE[props.view]
   let marks = () => MARKS[props.view]
@@ -145,6 +146,22 @@ export function MarkedReply(props: MarkedReplyProps) {
         </d-view>
       </view>
     </>
+  )
+}
+
+/** A strip of the reply with the marks on it, on white: the image Claude reads. A LAYOUT component. */
+export function ReplyStrip(props: { strip: Strip; reply: Reply; marks: Mark[] }) {
+  return (
+    <view position="absolute" left={0} top={0} width={PAGE_W} height={props.strip.height} overflow="hidden">
+      <d-rect color="#ffffff" />
+      {/* The reply is at the same place, and as wide, in both views. */}
+      <view position="absolute" left={RESPONSE.standard.x} top={0} y={-props.strip.top} width={RESPONSE.standard.w} flexDirection="column">
+        <For each={replyLayout(props.reply).blocks}>{block => replyBlock(block)}</For>
+      </view>
+      <d-view y={-props.strip.top}>
+        <Strokes chunks={props.marks} />
+      </d-view>
+    </view>
   )
 }
 

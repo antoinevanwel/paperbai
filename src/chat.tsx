@@ -11,13 +11,14 @@ import { errorText } from "./notice.ts"
 import { PAGE_H, PAGE_W } from "./page.ts"
 import { inRect, union, type Rect } from "remlink/rect"
 import type { Chunk } from "remlink/strokes"
-import { BoxInk, MarkedReply, TabletPage } from "./components/tablet-page"
+import { BoxInk, ReplyStrip, TabletPage } from "./components/tablet-page"
 import { toBase64, type Claude, type ContentBlock, type ContextUsage } from "./claude.ts"
 import { formatTokens } from "./format.ts"
 import { freeImages, imageUrls, loadImages } from "./images.ts"
-import { BOX, lastFilledPage, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, STANDARD_END, TARGETS, type ButtonId, type PageView } from "./layout.ts"
+import { BOX, lastFilledPage, lastPage, MARKS, pageRows, PARTS, RESPONSE, rowsHeight, scrollTarget, TARGETS, type ButtonId, type PageView } from "./layout.ts"
 import { createInkSorter, erased, inBox, inkEnd, markArea } from "./marks.ts"
 import { replyLayout, statusArea, writable, type Reply } from "./reply-layout.ts"
+import { inkStrips, type Strip } from "./strips.ts"
 
 /** What the tablet says while Claude uses a tool. */
 const TOOL_LABELS: Record<string, string> = { WebSearch: "Searching the web…", WebFetch: "Reading a web page…" }
@@ -60,25 +61,21 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
   })
   /** The box's ink alone: the image for Claude. */
   let boxImage = createPageCapture({ width: BOX.w, height: BOX.h })
-  /** A page of the reply with its marks: the other image for Claude. It is as high as the view that it is of. */
-  let [pageImage, setPageImage] = createSignal<{ row: number; view: PageView }>({ row: 0, view: "standard" })
-  let replyImage = createPageCapture(() => ({ width: MARKS[pageImage().view].w, height: MARKS[pageImage().view].h }))
+  /** A strip of the reply with its marks: the other image for Claude. */
+  let [strip, setStrip] = createSignal<Strip>({ top: 0, height: 1 })
+  let replyImage = createPageCapture(() => ({ width: PAGE_W, height: strip().height }))
 
-  /** The height of the reply above a row. */
-  let topOf = (row: number) => rowsHeight(replyLayout(untrack(reply)).rows, 0, row)
   /** From y on the screen to y on the reply, when the page starts at `row`. */
-  let shift = (row: number, on: PageView) => topOf(row) - RESPONSE[on].y
+  let shift = (row: number, on: PageView) => rowsHeight(replyLayout(untrack(reply)).rows, 0, row) - RESPONSE[on].y
   let sortInk = createInkSorter()
-  let ink = createMemo(() => {
-    let row = untrack(scroll)
-    return sortInk(input.finished(), {
+  let ink = createMemo(() =>
+    sortInk(input.finished(), {
       reply: reply(),
       view: view(),
       writable: writable(reply(), view()),
-      row,
-      top: shift(row, view()),
-    })
-  })
+      top: shift(untrack(scroll), view()),
+    }),
+  )
   // Ink in the box changes nothing on the reply, and the other way around.
   let strokes = createMemo(() => ink().marks, { equals: sameList })
   let boxInk = createMemo(() => ink().box, { equals: sameList })
@@ -202,7 +199,7 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
 
   let boxWritten = () => boxInk().some(inBox)
 
-  /** The pages of the reply that have marks, and the box if there is ink in it. */
+  /** The strips of the reply that have marks, and the box if there is ink in it. */
   async function takeMessage(): Promise<Message> {
     let content: ContentBlock[] = []
     let bytes = 0
@@ -211,17 +208,15 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
       bytes += png.length
       content.push({ type: "image", source: { type: "base64", media_type: "image/png", data: toBase64(png) } })
     }
-    let rows = [...new Set(marks().map(mark => mark.row))].sort((a, b) => a - b)
+    let strips = inkStrips(marks(), replyLayout(reply()).rows)
     let box = boxWritten()
-    if (rows.length && reply().kind === "text") content.push({ type: "text", text: "Your last reply, with my writing on it:" })
-    for (let row of rows) {
-      // In the full view, the reply below the standard page is part of what the user sees.
-      let below = marks().some(mark => mark.row === row && inkEnd([mark]) - topOf(row) > STANDARD_END + mark.width)
-      setPageImage({ row, view: below ? "full" : view() })
+    if (strips.length && reply().kind === "text") content.push({ type: "text", text: "From your last reply, with my writing on it:" })
+    for (let next of strips) {
+      setStrip(next)
       await add(replyImage)
     }
     if (box) {
-      if (rows.length) content.push({ type: "text", text: "My message:" })
+      if (strips.length) content.push({ type: "text", text: "My message:" })
       await add(boxImage)
     }
     return { content, bytes }
@@ -311,10 +306,7 @@ export function createChat({ link, claude, flash }: { link: TabletLink; claude: 
           <BoxInk chunks={boxInk()} />
         </boxImage.Capture>
         <replyImage.Capture>
-          <view position="absolute" left={-MARKS[pageImage().view].x} top={-MARKS[pageImage().view].y} width={PAGE_W} height={PAGE_H}>
-            <d-rect color="#ffffff" />
-            <MarkedReply view={pageImage().view} reply={reply()} row={pageImage().row} marks={marks()} />
-          </view>
+          <ReplyStrip strip={strip()} reply={reply()} marks={marks()} />
         </replyImage.Capture>
       </>
     )

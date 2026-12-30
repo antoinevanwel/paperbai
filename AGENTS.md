@@ -23,6 +23,7 @@ how the parts work.
 | `components/tablet-page.tsx` | The screen of the tablet. |
 | `layout.ts` | The geometry of the screen, and the pages of a long reply. |
 | `marks.ts` | The ink: on the reply or in the box, its position, and the eraser. |
+| `strips.ts` | The parts of a marked reply that Claude gets as images. |
 | `reply-format.ts`, `reply-layout.ts` | The parts of a reply, and their sizes. |
 | `images.ts`, `picture.ts` | The pictures from the web. |
 | `claude.ts`, `prompt.ts` | The Claude process and its instructions. |
