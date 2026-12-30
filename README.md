@@ -128,7 +128,8 @@ rm-ssh-over-wlan off
 | `bun run dev:preview` | The same, and the window also shows a small copy of the screen of the tablet. |
 | `bun run check` | Builds the app and checks the types. |
 | `bun run test` | Runs the tests. Do not use `bun test`. |
-| `bun run okf` | Makes the list of bugs and open issues in `okf/index.md`. |
+| `bun run okf` | Makes the lists of the bugs, the open issues and the notes in `okf/`, and checks the files. |
+| `bun run okf:move` | Moves a file in `okf/` to another state. Refer to `okf/README.md`. |
 | `bun run pack` | Makes a standalone build in `dist/`. |
 
 ## License

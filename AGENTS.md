@@ -191,11 +191,13 @@ a `RangeError`. `localeCompare` ignores its locale arguments.
 
 ## Bugs and open issues
 
-They are in `okf/`, one file each. The rules are in `okf/README.md`.
+They are in `okf/`, one file each, with the notes: facts and decisions that no source
+file can hold. The rules are in `okf/README.md`.
 
-- Before you work on a bug, read `okf/index.md`. `okf/closed/` tells what was tried
-  before.
+- Before you work on a bug, read `okf/index.md`. `okf/index-closed.md` lists what was
+  tried before.
 - When you find a bug that you do not fix now, add it. A bug or a missing
   function in SolidRT or remlink goes in `okf/upstream/`, not in a `*-FEEDBACK.md`
   file as the notes of core say.
-- After you add or move a file, run `bun run okf`.
+- After you add a file, run `bun run okf`. Move a file only with `bun run okf:move`: it
+  corrects the references to the file.

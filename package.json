@@ -42,7 +42,8 @@
     "android": "sol android",
     "check": "sol check",
     "test": "bun run okf --check && sol test",
-    "okf": "bun scripts/build-okf-index.ts"
+    "okf": "bun scripts/build-okf-index.ts",
+    "okf:move": "bun scripts/move-okf-file.ts"
   },
   "dependencies": {
     "@solidjs/signals": "2.0.6",
