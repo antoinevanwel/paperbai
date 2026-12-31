@@ -51,7 +51,7 @@
     "@solidrt/components": "0.0.99",
     "@solidrt/core": "0.0.99",
     "@solidrt/router": "0.0.99",
-    "remlink": "https://github.com/antoinevanwel/remlink/releases/download/v0.12.0/remlink-0.12.0.tgz",
+    "remlink": "https://github.com/antoinevanwel/remlink/releases/download/v0.12.1/remlink-0.12.1.tgz",
     "solid-js": "2.0.6"
   },
   "devDependencies": {

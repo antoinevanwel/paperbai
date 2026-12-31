@@ -31,3 +31,6 @@ Reports about those projects that are fixed, or that the project does not change
 - **[The power button does nothing during a session](upstream/closed/remlink-power-button-does-nothing.md)** (fixed, 2026-12-30)
   The server of remlink takes the power key and discards its events, so the user
   cannot put the tablet to sleep while an app is connected.
+- **[Touch can be dead after a session](upstream/closed/remlink-touch-is-dead-after-a-session.md)** (fixed, 2026-12-31)
+  After a session, the UI of the tablet can ignore all taps, also on the
+  passcode screen, probably because it missed the lift of a finger.
